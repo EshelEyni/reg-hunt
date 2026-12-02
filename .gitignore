@@ -20,3 +20,7 @@ wheels/
 # Local data: kernel clone, generated datasets, agent runs
 data/
 runs/
+
+# Editor settings
+.idea/
+.vscode/
