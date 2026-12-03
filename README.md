@@ -104,6 +104,12 @@ Each report becomes a normal case with the split `world`, so the agent and the e
 unchanged. The keyword baseline scores 0% on 17 world cases. The bugs change one line inside a
 function, so searching for the function's name does not find them.
 
+The Claude agent found the culprit first in 3 of 3 world cases, for $0.41 in total. In all three,
+it took the same four steps: find the function, read it, run blame on the broken lines, and read
+the suspect commit. In one case it walked past a trap commit to the real culprit. These cases may
+be too easy: the log names the exact function that holds the bug. A harder world could put the
+bug in a helper that the named function calls.
+
 ## Usage
 
 ```
