@@ -26,8 +26,14 @@ gives a ground-truth answer to score the agent against.
 9. Improve with data: error analysis, v2 and v3
 10. Final test run and write-up
 
-**Later phases:** mock engineering world, RAG knowledge service, dashboard, patch review agent,
-release-notes agent, feedback loop, MCP server, model comparison, and deployment on k3s.
+**Phase 2: a running app**
+
+11. Mock world: a fake team that plants bugs, a mock CI, and bug reports ✅
+12. Backend services, RAG, and reliability
+13. Dashboard
+
+**Later phases:** patch review agent, release-notes agent, feedback loop, MCP server, model
+comparison, and deployment on k3s.
 
 ## The dataset
 
@@ -77,6 +83,27 @@ give a wide confidence interval, so this is a first signal, not a result. Dev ca
 before the model's training cutoff, so the model may remember some of these fixes. Only the test split
 (after the cutoff) gives an honest score. The full runs come in steps 9 and 10.
 
+## The mock world
+
+Real cases run out, and the model may have seen old ones in training. The mock world makes new
+ones without limit.
+
+- **A fake team** makes commits on a side branch of the real kernel clone, on top of the real
+  history. Most commits are harmless: they add a comment to a function.
+- **Some commits plant a bug.** Each bug is a classic driver mistake in a real mlx5 function: a loop
+  that reads one item too far, a removed error check, a missing free, or a missing unlock. The
+  commit title reads like a normal cleanup, and harmless commits use the same kinds of titles.
+- **Traps.** Sometimes a harmless commit lands in the same function right after a bug. Then the
+  newest change to the function is not the culprit.
+- **A mock CI** runs once per tick. It catches each bug 2 to 10 commits after it landed, like real
+  tests that catch a bug days later.
+- **A mock engineer** files a bug report with a kernel log (KASAN, kmemleak, a hung task, or a NULL
+  pointer crash). The log names the function, but not the commit.
+
+Each report becomes a normal case with the split `world`, so the agent and the eval run on it
+unchanged. The keyword baseline scores 0% on 17 world cases. The bugs change one line inside a
+function, so searching for the function's name does not find them.
+
 ## Usage
 
 ```
@@ -88,6 +115,10 @@ uv run reg-hunt eval compare keyword-v1 recency-v1
 uv run reg-hunt predict <case-id> --method keyword # one case, step by step
 uv run reg-hunt eval run --method claude --name claude-v1 --limit 10 --budget 1.50
 uv run reg-hunt trace claude-v1 <case-id>          # every turn, tool call, and token
+uv run reg-hunt world init                         # start a mock world on the newest kernel commit
+uv run reg-hunt world tick -n 40                   # 40 days of commits and nightly CI runs
+uv run reg-hunt world log                          # the world's commits, with the bugs marked
+uv run reg-hunt eval run --method keyword --name world-keyword --path data/world/cases.jsonl --all-cases
 ```
 
 ## Development

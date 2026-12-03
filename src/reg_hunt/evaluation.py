@@ -227,7 +227,7 @@ def format_report(name: str, results: Sequence[ScoredPrediction]) -> str:
         f"{'split':<6}{'difficulty':<12}{'n':>5}  {'top-1':>7} {'95% CI':>13}  {'top-3':>6}"
         f"  {'top-10':>6}  {'invalid':>7}  {'errors':>6}  {'s/case':>6}  {'$/case':>7}",
     ]
-    for split in ("dev", "test", "all"):
+    for split in ("dev", "test", "world", "all"):
         for bucket in (*(name for name, _ in BUCKETS), "all"):
             group = stats.get((split, bucket))
             if group is None:
@@ -259,7 +259,7 @@ def format_compare(
         f"{'split':<6}{'A top-1':>9}{'B top-1':>9}{'both':>7}"
         f"{'A only':>8}{'B only':>8}{'neither':>9}"
     )
-    for split in ("dev", "test", "all"):
+    for split in ("dev", "test", "world", "all"):
         ids = [i for i in common if split == "all" or a[i].split == split]
         if not ids:
             continue

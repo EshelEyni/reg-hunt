@@ -43,6 +43,8 @@ from reg_hunt.methods import METHODS
 from reg_hunt.prediction import answer_rank
 from reg_hunt.tools import GitTools
 from reg_hunt.trace import format_trace, load_trace, save_trace, trace_path
+from reg_hunt.world.mutations import BugKind
+from reg_hunt.world.world import DEFAULT_WORLD_DIR, World
 
 SAMPLE_SIZE = 3
 
@@ -78,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show = dataset_commands.add_parser("show", help="Print a few cases to review by eye.")
     _add_dataset_argument(show)
-    show.add_argument("--split", choices=["dev", "test"], help="Only show this split.")
+    show.add_argument("--split", choices=["dev", "test", "world"], help="Only show this split.")
     show.add_argument("-n", type=int, default=5, help="How many cases to show (default: 5).")
     show.add_argument("--seed", type=int, default=0, help="Random seed for picking cases.")
 
@@ -88,6 +90,21 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--save-trace", type=Path, help="Save the agent's trace to this file.")
     _add_repo_argument(predict)
     _add_dataset_argument(predict)
+
+    world = commands.add_parser("world", help="The mock world: a fake team that plants bugs.")
+    world_commands = world.add_subparsers(dest="world_command", required=True)
+    init = world_commands.add_parser("init", help="Start a new world on the newest kernel commit.")
+    init.add_argument("--seed", type=int, default=1)
+    init.add_argument("--force", action="store_true", help="Replace an existing world.")
+    tick = world_commands.add_parser("tick", help="Move the world forward: commits, then CI.")
+    tick.add_argument("-n", type=int, default=1, help="How many ticks (default: 1).")
+    plant = world_commands.add_parser("plant", help="Plant one bug now.")
+    plant.add_argument("--kind", choices=[kind.value for kind in BugKind])
+    world_commands.add_parser("status", help="Show the world's state.")
+    world_commands.add_parser("log", help="List the world's commits, marking the bugs.")
+    for sub in world_commands.choices.values():
+        _add_repo_argument(sub)
+        sub.add_argument("--world-dir", type=Path, default=DEFAULT_WORLD_DIR)
 
     trace = commands.add_parser("trace", help="Show an agent's step-by-step record for a case.")
     trace.add_argument("name", help="The run name, e.g. claude-v1.")
@@ -111,7 +128,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--method", choices=sorted(METHODS), required=True)
     run.add_argument("--name", required=True, help="Run name, e.g. keyword-v1.")
     run.add_argument("--sample", type=Path, default=DEFAULT_SAMPLE_PATH)
-    run.add_argument("--split", choices=["dev", "test"], help="Only run this split.")
+    run.add_argument("--split", choices=["dev", "test", "world"], help="Only run this split.")
+    run.add_argument(
+        "--all-cases",
+        action="store_true",
+        help="Run every case in the cases file, not the sample (use for world cases).",
+    )
     run.add_argument("--limit", type=int, help="Only run the first N sample cases.")
     run.add_argument("--workers", type=int, default=8)
     run.add_argument(
@@ -167,6 +189,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _dataset_show(args.path, args.split, args.n, args.seed)
     if args.command == "predict":
         return _predict(args.case_id, args.method, args.repo, args.path, args.save_trace)
+    if args.command == "world":
+        return _world(args)
     if args.command == "trace":
         return _show_trace(args.runs_dir / args.name, args.case_id, args.lines, args.prompt)
     if args.command == "eval" and args.eval_command == "sample":
@@ -197,7 +221,8 @@ def _eval_sample(dataset: Path, out: Path, dev_size: int, seed: int, force: bool
 
 
 def _eval_run(args: argparse.Namespace) -> int:
-    cases = load_sample(args.sample, load_cases(args.path))
+    all_cases = load_cases(args.path)
+    cases = all_cases if args.all_cases else load_sample(args.sample, all_cases)
     if args.split:
         cases = [case for case in cases if case.split == args.split]
     if args.limit:
@@ -225,6 +250,41 @@ def _eval_run(args: argparse.Namespace) -> int:
     total = sum(r.prediction.cost_usd for r in scored)
     print()
     print(f"Total cost: ${total:.2f} for {len(scored)} of {len(cases)} cases.")
+    return 0
+
+
+def _world(args: argparse.Namespace) -> int:
+    folder: Path = args.world_dir
+    if args.world_command == "init":
+        if (folder / "state.json").exists() and not args.force:
+            print(f"A world already exists in {folder}. Pass --force to start over.")
+            return 1
+        world = World.create(args.repo, folder, seed=args.seed)
+        print(world.summary())
+        return 0
+    if not (folder / "state.json").exists():
+        print(f"No world in {folder}. Run `reg-hunt world init` first.")
+        return 1
+    world = World.load(args.repo, folder)
+    if args.world_command == "tick":
+        for _ in range(args.n):
+            for case in world.tick():
+                print(f"Tick {world.state.tick}: CI caught a bug -> case {case.id}")
+        print(world.summary())
+    elif args.world_command == "plant":
+        bug = world.plant(BugKind(args.kind) if args.kind else None)
+        world.save()
+        if bug is None:
+            print("Found no spot for that kind of bug.")
+            return 1
+        print(f"Planted a {bug.kind} bug in {bug.function}() as {bug.culprit_sha[:12]}.")
+        print(f"The CI will catch it after {bug.detect_after} more commits.")
+    elif args.world_command == "status":
+        print(world.summary())
+    elif args.world_command == "log":
+        for commit in world.state.commits:
+            mark = {"bug": "BUG ", "distractor": "trap"}.get(commit.kind, "    ")
+            print(f"{mark} {commit.sha[:12]} {commit.date:%m-%d %H:%M} {commit.subject}")
     return 0
 
 
