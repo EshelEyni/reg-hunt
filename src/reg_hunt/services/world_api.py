@@ -28,6 +28,11 @@ class PlantRequest(BaseModel):
     kind: BugKind | None = None
 
 
+class ReportRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    text: str = Field(min_length=10, max_length=20000)
+
+
 class WorldStatus(BaseModel):
     tick: int
     clock: datetime
@@ -104,10 +109,19 @@ def create_app(world: World) -> FastAPI:
 
     @app.get("/cases/{case_id}")
     def case(case_id: str) -> Case:
-        for item in world.state.cases:
-            if item.id == case_id:
-                return item
-        raise HTTPException(404, f"No case {case_id}.")
+        found = world.find_case(case_id)
+        if found is None:
+            raise HTTPException(404, f"No case {case_id}.")
+        return found
+
+    @app.get("/reports")
+    def reports() -> list[Case]:
+        return world.state.reports
+
+    @app.post("/reports", status_code=201)
+    def file_report(request: ReportRequest) -> Case:
+        with lock:
+            return world.file_report(request.title, request.text)
 
     return app
 

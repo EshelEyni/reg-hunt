@@ -371,10 +371,11 @@ def _turn_record(number: int, response: Any, cost_usd: float) -> Turn:
         number=number,
         model=response.model,
         stop_reason=response.stop_reason,
+        # Skip empty blocks: when the API hides the thinking text, the block is empty.
         thinking="\n\n".join(
-            getattr(b, "thinking", "") or "" for b in blocks if b.type == "thinking"
+            text for b in blocks if b.type == "thinking" if (text := getattr(b, "thinking", ""))
         ),
-        text="\n\n".join(b.text for b in blocks if b.type == "text"),
+        text="\n\n".join(b.text for b in blocks if b.type == "text" and b.text),
         input_tokens=usage.input_tokens or 0,
         output_tokens=usage.output_tokens or 0,
         cache_write_tokens=usage.cache_creation_input_tokens or 0,

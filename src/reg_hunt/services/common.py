@@ -29,6 +29,7 @@ class Settings:
     world_url: str = "http://localhost:8001"
     knowledge_url: str = "http://localhost:8002"
     hunter_db: Path = Path("data/hunter/hunts.db")
+    runs_dir: Path = Path("runs")
     daily_budget_usd: float = 1.00
     hunt_workers: int = 1
 
@@ -43,6 +44,7 @@ class Settings:
             world_url=env.get("WORLD_URL", default.world_url),
             knowledge_url=env.get("KNOWLEDGE_URL", default.knowledge_url),
             hunter_db=Path(env.get("HUNTER_DB", default.hunter_db)),
+            runs_dir=Path(env.get("RUNS_DIR", default.runs_dir)),
             daily_budget_usd=float(env.get("HUNT_DAILY_BUDGET_USD", default.daily_budget_usd)),
             hunt_workers=int(env.get("HUNT_WORKERS", default.hunt_workers)),
         )

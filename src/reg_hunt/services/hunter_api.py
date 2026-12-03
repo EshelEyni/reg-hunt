@@ -5,14 +5,17 @@ Run: uv run reg-hunt serve hunter
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from reg_hunt.evaluation import DEFAULT_RUNS_DIR
 from reg_hunt.methods import METHODS
 from reg_hunt.services.common import ServiceError, Settings, add_request_logging, get_logger
 from reg_hunt.services.hunter import BudgetExceeded, Hunt, Hunter, HuntStore, WorldCases
+from reg_hunt.services.scores import EvalRun, MethodScore, eval_runs, live_scores
 
 log = get_logger("hunter")
 
@@ -32,7 +35,9 @@ class Budget(BaseModel):
     left_usd: float
 
 
-def create_app(hunter: Hunter, world: WorldCases | None = None) -> FastAPI:
+def create_app(
+    hunter: Hunter, world: WorldCases | None = None, runs_dir: Path = DEFAULT_RUNS_DIR
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         hunter.start()
@@ -45,6 +50,16 @@ def create_app(hunter: Hunter, world: WorldCases | None = None) -> FastAPI:
     @app.get("/healthz")
     def health() -> dict[str, Any]:
         return {"ok": True, "hunts": hunter.store.counts()}
+
+    @app.get("/evals")
+    def evals() -> list[EvalRun]:
+        """Scores of the eval runs saved on disk (`reg-hunt eval run`)."""
+        return eval_runs(runs_dir)
+
+    @app.get("/scores")
+    def scores() -> list[MethodScore]:
+        """How each method did on the hunts run by this service."""
+        return live_scores(hunter.store.list(limit=100_000))
 
     @app.get("/budget")
     def budget() -> Budget:
@@ -121,4 +136,4 @@ def app_from_env() -> FastAPI:
         daily_budget_usd=settings.daily_budget_usd,
         workers=settings.hunt_workers,
     )
-    return create_app(hunter, world)
+    return create_app(hunter, world, settings.runs_dir)

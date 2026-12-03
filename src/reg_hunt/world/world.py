@@ -72,6 +72,8 @@ class WorldState(BaseModel):
     bugs: list[PlantedBug] = Field(default_factory=list)
     runs: list[CiRun] = Field(default_factory=list)
     cases: list[Case] = Field(default_factory=list)
+    # Reports an engineer typed in by hand. Their answer is unknown, so they are not scored.
+    reports: list[Case] = Field(default_factory=list)
 
 
 class World:
@@ -253,6 +255,31 @@ class World:
         bug.case_id = case.id
         self.state.cases.append(case)
         return case
+
+    def file_report(self, title: str, text: str) -> Case:
+        """An engineer files a report by hand. The agent can hunt it. No one knows the answer."""
+        case = Case(
+            id=f"report-{len(self.state.reports) + 1:03d}",
+            split="world",
+            bug_report=f"{title.strip()}\n\n{text.strip()}\n",
+            base_sha=self.state.head,
+            fix_sha=self.state.head,
+            fix_subject=title.strip(),
+            fix_date=self.state.clock,
+            culprit_sha="",  # Unknown.
+            culprit_subject="(unknown: filed by hand)",
+            culprit_date=self.state.clock,
+            mlx5_commits_between=0,
+        )
+        self.state.reports.append(case)
+        self.save()
+        return case
+
+    def find_case(self, case_id: str) -> Case | None:
+        for case in [*self.state.cases, *self.state.reports]:
+            if case.id == case_id:
+                return case
+        return None
 
     def summary(self) -> str:
         state = self.state

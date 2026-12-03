@@ -112,3 +112,14 @@ def test_cli_shows_a_saved_trace(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
     assert main(["trace", "claude-v1", "missing", "--runs-dir", str(tmp_path)]) == 1
     assert "No trace at" in capsys.readouterr().out
+
+
+def test_hidden_thinking_leaves_no_blank_text(
+    agent_case: tuple[Case, GitTools, FakeKernel],
+) -> None:
+    case, tools, _ = agent_case
+    hidden = SimpleNamespace(type="thinking", thinking="")  # The API can hide the thinking text.
+    fake = FakeClaude([_response(hidden, hidden, _submit([]))])
+    trace = _agent(fake).predict(case, tools).trace
+    assert trace is not None
+    assert trace.turns[0].thinking == "" and trace.turns[0].text == ""

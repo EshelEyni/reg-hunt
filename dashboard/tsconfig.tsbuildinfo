@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/huntbutton.tsx","./src/api.ts","./src/lib.tsx","./src/main.tsx","./src/pages/askpage.tsx","./src/pages/huntspage.tsx","./src/pages/inboxpage.tsx","./src/pages/scorespage.tsx","./src/pages/worldpage.tsx","./vite.config.ts"],"version":"5.8.3"}

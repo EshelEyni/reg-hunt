@@ -30,7 +30,7 @@ gives a ground-truth answer to score the agent against.
 
 11. Mock world: a fake team that plants bugs, a mock CI, and bug reports ✅
 12. Backend services, RAG, and reliability ✅
-13. Dashboard
+13. Dashboard ✅
 
 **Later phases:** patch review agent, release-notes agent, feedback loop, MCP server, model
 comparison, and deployment on k3s.
@@ -142,6 +142,22 @@ the same time fence as the git tools: it only returns bugs fixed before the case
 - Every request gets an id, which is passed from service to service. Logs are JSON lines, one per
   event, with that id.
 
+## The dashboard
+
+A React and TypeScript web app (`dashboard/`). It talks to the three services through one address.
+
+- **World:** the world's numbers, buttons to move time forward or plant a bug, the recent commits
+  (with planted bugs marked), and the nightly CI runs.
+- **Inbox:** every bug report. Open one to read it, start a hunt, and see the planted answer.
+- **Hunts:** every job the hunter ran. Open one to see the agent's work step by step: each tool
+  call with its input and output, and the tokens, time, and cost of each turn.
+- **Scores:** every saved eval run, with top-1 and its 95% confidence range, and how each method
+  did on the hunts started from the dashboard.
+- **Ask:** search the past bugs (free), or file your own bug report and hunt it.
+
+The top bar shows today's spending against the daily limit. A paid hunt needs a second click to
+confirm, so a stray click never spends money.
+
 ## Usage
 
 ```
@@ -160,6 +176,7 @@ uv run reg-hunt eval run --method keyword --name world-keyword --path data/world
 uv run reg-hunt serve world                        # http://localhost:8001/docs
 uv run reg-hunt serve knowledge                    # http://localhost:8002/docs
 uv run reg-hunt serve hunter                       # http://localhost:8003/docs
+cd dashboard && npm install && npm run dev         # http://localhost:5180
 ```
 
 ## Development
