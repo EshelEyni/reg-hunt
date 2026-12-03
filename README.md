@@ -20,7 +20,7 @@ gives a ground-truth answer to score the agent against.
 3. Dataset builder: real bugs from `Fixes:` tags ✅
 4. Git tools with a time fence (the agent can't see the future) ✅
 5. Baseline: a simple non-AI guesser ✅
-6. Eval runner: the scoreboard
+6. Eval runner: the scoreboard ✅
 7. Agent v1
 8. Run tracing
 9. Improve with data: error analysis, v2 and v3
@@ -28,6 +28,58 @@ gives a ground-truth answer to score the agent against.
 
 **Later phases:** mock engineering world, RAG knowledge service, dashboard, patch review agent,
 release-notes agent, feedback loop, MCP server, model comparison, and deployment on k3s.
+
+## The dataset
+
+Every mlx5 fix commit with exactly one `Fixes:` line becomes a test case:
+
+- **Bug report:** the fix commit's message, with trailers (`Fixes:`, `Signed-off-by:`, and so on)
+  removed and commit hashes replaced by `<commit>`.
+- **Starting point:** the parent of the fix. The agent sees the repository only as of this commit.
+- **Hidden answer:** the commit named in `Fixes:`.
+
+| Step | Cases |
+|---|---|
+| mlx5 fix commits with a `Fixes:` line | 2,134 |
+| dropped: more than one `Fixes:` line | 87 |
+| dropped: culprit sha unknown or ambiguous | 18 |
+| dropped: culprit not in the fix's history | 1 |
+| dropped: culprit does not touch mlx5 | 56 |
+| dropped: bug report names the culprit | 43 |
+| **kept** | **1,929** |
+
+Fixes that landed on or after 2026-07-01 form the **test split** (96 cases). That date is after the
+model's training data, so the model cannot have seen these bugs. Older fixes form the **dev split**.
+
+The eval uses a fixed sample, [`evals/sample_v1.txt`](evals/sample_v1.txt): 200 random dev cases
+and all 96 test cases. Scores are broken down by **difficulty**, which is how many mlx5 commits sit
+between the culprit and the fix: near (up to 100), mid (101 to 1,000), and far (over 1,000).
+
+## Results
+
+Top-1 means the culprit is the first suspect. The range is a 95% confidence interval.
+
+| Method | dev top-1 | dev top-3 | test top-1 | test top-3 | s/case |
+|---|---|---|---|---|---|
+| Recency (latest 10 commits) | 0.0% (0-2%) | 0.0% | 0.0% (0-4%) | 0.0% | 0.3 |
+| Keyword (search code names from the report) | 31.0% (25-38%) | 38.0% | 40.6% (31-51%) | 54.2% | 20 |
+
+**Dev and test differ in two opposite ways.** Test culprits are further back (median 1,749 mlx5
+commits before the fix, against 379 for dev), which should make them harder. But test bug reports are
+richer: a median of 118 words and 6 code names, against 56 words and 1 code name for dev. The
+keyword baseline depends on code names, so it scores higher on test. Compare methods within a split,
+and look at the difficulty breakdown, not only the totals.
+
+## Usage
+
+```
+uv run reg-hunt kernel fetch                       # clone the kernel (about 2.5 GB)
+uv run reg-hunt dataset build                      # build the cases
+uv run reg-hunt eval run --method keyword --name keyword-v1
+uv run reg-hunt eval report keyword-v1
+uv run reg-hunt eval compare keyword-v1 recency-v1
+uv run reg-hunt predict <case-id> --method keyword # one case, step by step
+```
 
 ## Development
 

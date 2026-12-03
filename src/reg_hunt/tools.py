@@ -130,6 +130,14 @@ class GitTools:
 
     # -- Fence and helpers -----------------------------------------------------
 
+    def is_visible_commit(self, sha: str) -> bool:
+        """True if `sha` names a real commit at or before base_sha (used by the eval)."""
+        try:
+            self._check_commit(sha)
+        except ToolError:
+            return False
+        return True
+
     def _check_commit(self, sha: str) -> str:
         """Resolve a commit id and make sure it is in the past of base_sha."""
         sha = sha.strip()

@@ -16,6 +16,19 @@ from reg_hunt.dataset import (
     load_cases,
     save_cases,
 )
+from reg_hunt.evaluation import (
+    DEFAULT_RUNS_DIR,
+    DEFAULT_SAMPLE_PATH,
+    DEV_SAMPLE_SIZE,
+    ScoredPrediction,
+    format_compare,
+    format_report,
+    load_results,
+    load_sample,
+    make_sample,
+    run_eval,
+    save_sample,
+)
 from reg_hunt.git import GitError
 from reg_hunt.kernel import (
     DEFAULT_KERNEL_DIR,
@@ -71,6 +84,35 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--method", choices=sorted(METHODS), default="keyword")
     _add_repo_argument(predict)
     _add_dataset_argument(predict)
+
+    evals = commands.add_parser("eval", help="Score methods on a fixed sample of cases.")
+    eval_commands = evals.add_subparsers(dest="eval_command", metavar="<action>")
+    sample = eval_commands.add_parser("sample", help="Pick the fixed sample of cases.")
+    _add_dataset_argument(sample)
+    sample.add_argument("--out", type=Path, default=DEFAULT_SAMPLE_PATH)
+    sample.add_argument("--dev-size", type=int, default=DEV_SAMPLE_SIZE)
+    sample.add_argument("--seed", type=int, default=1)
+    sample.add_argument("--force", action="store_true", help="Replace an existing sample.")
+
+    run = eval_commands.add_parser("run", help="Run a method on the sample (resumable).")
+    run.add_argument("--method", choices=sorted(METHODS), required=True)
+    run.add_argument("--name", required=True, help="Run name, e.g. keyword-v1.")
+    run.add_argument("--sample", type=Path, default=DEFAULT_SAMPLE_PATH)
+    run.add_argument("--split", choices=["dev", "test"], help="Only run this split.")
+    run.add_argument("--limit", type=int, help="Only run the first N sample cases.")
+    run.add_argument("--workers", type=int, default=8)
+    run.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
+    _add_repo_argument(run)
+    _add_dataset_argument(run)
+
+    report = eval_commands.add_parser("report", help="Show the scores of a run.")
+    report.add_argument("name")
+    report.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
+
+    compare = eval_commands.add_parser("compare", help="Compare two runs case by case.")
+    compare.add_argument("name_a")
+    compare.add_argument("name_b")
+    compare.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
     return parser
 
 
@@ -106,7 +148,57 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _dataset_show(args.path, args.split, args.n, args.seed)
     if args.command == "predict":
         return _predict(args.case_id, args.method, args.repo, args.path)
+    if args.command == "eval" and args.eval_command == "sample":
+        return _eval_sample(args.path, args.out, args.dev_size, args.seed, args.force)
+    if args.command == "eval" and args.eval_command == "run":
+        return _eval_run(args)
+    if args.command == "eval" and args.eval_command == "report":
+        print(format_report(args.name, load_results(args.runs_dir / args.name)))
+        return 0
+    if args.command == "eval" and args.eval_command == "compare":
+        a = load_results(args.runs_dir / args.name_a)
+        b = load_results(args.runs_dir / args.name_b)
+        print(format_compare(args.name_a, a, args.name_b, b))
+        return 0
     parser.print_help()
+    return 0
+
+
+def _eval_sample(dataset: Path, out: Path, dev_size: int, seed: int, force: bool) -> int:
+    if out.exists() and not force:
+        print(f"{out} already exists. Scores are only comparable on the same sample.")
+        print("Pass --force to replace it anyway, or choose another --out.")
+        return 1
+    ids = make_sample(load_cases(dataset), dev_size=dev_size, seed=seed)
+    save_sample(ids, out)
+    print(f"Saved {len(ids)} case ids to {out}.")
+    return 0
+
+
+def _eval_run(args: argparse.Namespace) -> int:
+    cases = load_sample(args.sample, load_cases(args.path))
+    if args.split:
+        cases = [case for case in cases if case.split == args.split]
+    if args.limit:
+        cases = cases[: args.limit]
+    run_dir = args.runs_dir / args.name
+
+    def progress(result: ScoredPrediction, done: int, total: int) -> None:
+        mark = "error" if result.prediction.error else f"rank {result.rank or '-'}"
+        print(f"  [{done:>4}/{total}] {result.prediction.case_id} {mark}", flush=True)
+
+    print(f"Running {args.method} on {len(cases)} cases -> {run_dir}")
+    results = run_eval(
+        METHODS[args.method](),
+        cases,
+        args.repo,
+        run_dir,
+        workers=args.workers,
+        on_result=progress,
+    )
+    ids = {case.id for case in cases}
+    print()
+    print(format_report(args.name, [r for r in results if r.prediction.case_id in ids]))
     return 0
 
 
