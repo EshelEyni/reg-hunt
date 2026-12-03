@@ -21,7 +21,7 @@ gives a ground-truth answer to score the agent against.
 4. Git tools with a time fence (the agent can't see the future) ✅
 5. Baseline: a simple non-AI guesser ✅
 6. Eval runner: the scoreboard ✅
-7. Agent v1
+7. Agent v1 ✅
 8. Run tracing
 9. Improve with data: error analysis, v2 and v3
 10. Final test run and write-up
@@ -63,12 +63,19 @@ Top-1 means the culprit is the first suspect. The range is a 95% confidence inte
 |---|---|---|---|---|---|
 | Recency (latest 10 commits) | 0.0% (0-2%) | 0.0% | 0.0% (0-4%) | 0.0% | 0.3 |
 | Keyword (search code names from the report) | 31.0% (25-38%) | 38.0% | 40.6% (31-51%) | 54.2% | 20 |
+| Claude agent v1 (Opus 5.5), first 10 dev cases only | 100% (72-100%) | 100% | not run yet | | 23 |
 
 **Dev and test differ in two opposite ways.** Test culprits are further back (median 1,749 mlx5
 commits before the fix, against 379 for dev), which should make them harder. But test bug reports are
 richer: a median of 118 words and 6 code names, against 56 words and 1 code name for dev. The
 keyword baseline depends on code names, so it scores higher on test. Compare methods within a split,
 and look at the difficulty breakdown, not only the totals.
+
+**The agent's first run is small on purpose.** It ran on 10 dev cases for $0.45 in total ($0.045 per
+case). It ranked the culprit first in all 10. The keyword baseline got none of these 10 right. Ten cases
+give a wide confidence interval, so this is a first signal, not a result. Dev cases are also from
+before the model's training cutoff, so the model may remember some of these fixes. Only the test split
+(after the cutoff) gives an honest score. The full runs come in steps 9 and 10.
 
 ## Usage
 

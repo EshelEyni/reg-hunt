@@ -103,6 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=["dev", "test"], help="Only run this split.")
     run.add_argument("--limit", type=int, help="Only run the first N sample cases.")
     run.add_argument("--workers", type=int, default=8)
+    run.add_argument(
+        "--budget",
+        type=float,
+        help="Stop starting new cases once the run has cost this many dollars.",
+    )
     run.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
     _add_repo_argument(run)
     _add_dataset_argument(run)
@@ -198,10 +203,15 @@ def _eval_run(args: argparse.Namespace) -> int:
         run_dir,
         workers=args.workers,
         on_result=progress,
+        budget_usd=args.budget,
     )
     ids = {case.id for case in cases}
     print()
-    print(format_report(args.name, [r for r in results if r.prediction.case_id in ids]))
+    scored = [r for r in results if r.prediction.case_id in ids]
+    print(format_report(args.name, scored))
+    total = sum(r.prediction.cost_usd for r in scored)
+    print()
+    print(f"Total cost: ${total:.2f} for {len(scored)} of {len(cases)} cases.")
     return 0
 
 

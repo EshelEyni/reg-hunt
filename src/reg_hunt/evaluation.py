@@ -8,6 +8,7 @@ method or just harder cases.
 import json
 import math
 import random
+import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -93,10 +94,15 @@ def run_eval(
     run_dir: Path,
     workers: int = 8,
     on_result: Callable[[ScoredPrediction, int, int], None] | None = None,
+    budget_usd: float | None = None,
 ) -> list[ScoredPrediction]:
     """Run a method on every case and save each result as soon as it is ready.
 
     Cases already in the run's results file are skipped, so a stopped run can resume.
+    With a budget, no new case starts once the run's total cost (including earlier,
+    resumed results) reaches it. Cases already running still finish, so the total can
+    go over by up to `workers` cases. Skipped cases are not saved, so a later run with a
+    bigger budget picks them up.
     """
     run_dir.mkdir(parents=True, exist_ok=True)
     results_path = run_dir / "predictions.jsonl"
@@ -107,7 +113,14 @@ def run_eval(
         json.dumps({"method": method.name, "cases": len(cases)}, indent=2), encoding="utf-8"
     )
 
-    def one(case: Case) -> ScoredPrediction:
+    # A one-item list, so the worker threads can update the shared total.
+    spent = [sum(result.prediction.cost_usd for result in done)]
+    spent_lock = threading.Lock()
+
+    def one(case: Case) -> ScoredPrediction | None:
+        with spent_lock:
+            if budget_usd is not None and spent[0] >= budget_usd:
+                return None
         tools = GitTools(repo=repo, base_sha=case.base_sha)
         start = time.perf_counter()
         try:
@@ -119,6 +132,9 @@ def run_eval(
                 error=f"{type(error).__name__}: {error}",
                 seconds=time.perf_counter() - start,
             )
+        # Count the cost here, in the worker, so the next case's budget check sees it.
+        with spent_lock:
+            spent[0] += prediction.cost_usd
         return score(case, prediction, tools)
 
     results = list(done)
@@ -129,6 +145,8 @@ def run_eval(
         futures = [pool.submit(one, case) for case in todo]
         for future in as_completed(futures):
             result = future.result()
+            if result is None:
+                continue  # Skipped: the budget was used up.
             out.write(result.model_dump_json() + "\n")
             out.flush()
             results.append(result)

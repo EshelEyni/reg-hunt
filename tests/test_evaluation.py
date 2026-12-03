@@ -182,3 +182,29 @@ def test_cli_sample_refuses_to_overwrite(
     assert main(args) == 1
     assert "already exists" in capsys.readouterr().out
     assert main([*args, "--force"]) == 0
+
+
+@dataclass
+class PricedMethod:
+    """Costs a fixed amount per case."""
+
+    cost: float
+    name: str = "priced"
+
+    def predict(self, case: Case, tools: GitTools) -> Prediction:
+        return Prediction(case_id=case.id, method=self.name, cost_usd=self.cost)
+
+
+def test_run_eval_stops_at_budget(fake_kernel: FakeKernel, real_case: Case, tmp_path: Path) -> None:
+    cases = [real_case.model_copy(update={"id": f"case{i}"}) for i in range(5)]
+    run_dir = tmp_path / "run"
+    # One worker, $0.40 per case, $1.00 budget: cases start at $0, $0.40, $0.80. Then stop.
+    results = run_eval(
+        PricedMethod(0.40), cases, fake_kernel.path, run_dir, workers=1, budget_usd=1.0
+    )
+    assert len(results) == 3
+    # Resuming with a bigger budget runs only the skipped cases.
+    results = run_eval(
+        PricedMethod(0.40), cases, fake_kernel.path, run_dir, workers=1, budget_usd=5.0
+    )
+    assert sorted(r.prediction.case_id for r in results) == [f"case{i}" for i in range(5)]
