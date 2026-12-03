@@ -24,6 +24,9 @@ from reg_hunt.kernel import (
     history_stats,
     iter_commits,
 )
+from reg_hunt.methods import METHODS
+from reg_hunt.prediction import answer_rank
+from reg_hunt.tools import GitTools
 
 SAMPLE_SIZE = 3
 
@@ -62,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--split", choices=["dev", "test"], help="Only show this split.")
     show.add_argument("-n", type=int, default=5, help="How many cases to show (default: 5).")
     show.add_argument("--seed", type=int, default=0, help="Random seed for picking cases.")
+
+    predict = commands.add_parser("predict", help="Run one method on one case.")
+    predict.add_argument("case_id", help="The case id (the first 12 characters of the fix).")
+    predict.add_argument("--method", choices=sorted(METHODS), default="keyword")
+    _add_repo_argument(predict)
+    _add_dataset_argument(predict)
     return parser
 
 
@@ -95,7 +104,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _dataset_build(args.repo, args.path, cutoff)
     if args.command == "dataset" and args.dataset_command == "show":
         return _dataset_show(args.path, args.split, args.n, args.seed)
+    if args.command == "predict":
+        return _predict(args.case_id, args.method, args.repo, args.path)
     parser.print_help()
+    return 0
+
+
+def _predict(case_id: str, method_name: str, repo: Path, path: Path) -> int:
+    case = next((c for c in load_cases(path) if c.id == case_id), None)
+    if case is None:
+        print(f"No case with id {case_id} in {path}.")
+        return 1
+    method = METHODS[method_name]()
+    prediction = method.predict(case, GitTools(repo=repo, base_sha=case.base_sha))
+    rank = answer_rank(prediction.suspects, case.culprit_sha)
+
+    print(f"Case {case.id} [{case.split}]: {case.fix_subject}")
+    print(f"Method: {prediction.method}")
+    print(f"Reasoning: {prediction.reasoning}")
+    print(f"Tool calls: {prediction.tool_calls}, time: {prediction.seconds:.1f}s")
+    print("Suspects:")
+    for position, suspect in enumerate(prediction.suspects, start=1):
+        marker = "  <-- the culprit" if position == rank else ""
+        print(f"  {position:>2}. {suspect}{marker}")
+    found = f"rank {rank}" if rank else "not in the suspects"
+    print(f"Culprit {case.culprit_sha[:12]} ({case.culprit_subject}): {found}")
     return 0
 
 
