@@ -22,7 +22,7 @@ gives a ground-truth answer to score the agent against.
 5. Baseline: a simple non-AI guesser ✅
 6. Eval runner: the scoreboard ✅
 7. Agent v1 ✅
-8. Run tracing
+8. Run tracing ✅
 9. Improve with data: error analysis, v2 and v3
 10. Final test run and write-up
 
@@ -86,6 +86,8 @@ uv run reg-hunt eval run --method keyword --name keyword-v1
 uv run reg-hunt eval report keyword-v1
 uv run reg-hunt eval compare keyword-v1 recency-v1
 uv run reg-hunt predict <case-id> --method keyword # one case, step by step
+uv run reg-hunt eval run --method claude --name claude-v1 --limit 10 --budget 1.50
+uv run reg-hunt trace claude-v1 <case-id>          # every turn, tool call, and token
 ```
 
 ## Development

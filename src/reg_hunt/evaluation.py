@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from reg_hunt.dataset import Case
 from reg_hunt.prediction import Method, Prediction, answer_rank
 from reg_hunt.tools import GitTools
+from reg_hunt.trace import save_trace, trace_path
 
 DEFAULT_SAMPLE_PATH = Path("evals/sample_v1.txt")
 DEFAULT_RUNS_DIR = Path("runs")
@@ -98,6 +99,7 @@ def run_eval(
 ) -> list[ScoredPrediction]:
     """Run a method on every case and save each result as soon as it is ready.
 
+    Agents that keep a trace get it saved to `traces/<case_id>.json` in the run folder.
     Cases already in the run's results file are skipped, so a stopped run can resume.
     With a budget, no new case starts once the run's total cost (including earlier,
     resumed results) reaches it. Cases already running still finish, so the total can
@@ -132,6 +134,8 @@ def run_eval(
                 error=f"{type(error).__name__}: {error}",
                 seconds=time.perf_counter() - start,
             )
+        if prediction.trace is not None:
+            save_trace(prediction.trace, trace_path(run_dir, case.id))
         # Count the cost here, in the worker, so the next case's budget check sees it.
         with spent_lock:
             spent[0] += prediction.cost_usd

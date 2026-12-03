@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from reg_hunt.dataset import Case
 from reg_hunt.prediction import Prediction
 from reg_hunt.tools import GitTools, ToolError
+from reg_hunt.trace import ToolCall, Trace, Turn
 
 MODEL = "claude-opus-5-5"
 MAX_TOKENS = 16_000
@@ -172,7 +173,8 @@ class Usage:
     cache_read_tokens: int = 0
     cost_usd: float = 0.0
 
-    def add(self, model: str, usage: Any) -> None:
+    def add(self, model: str, usage: Any) -> float:
+        """Add one response's usage. Returns that response's cost in dollars."""
         fresh = usage.input_tokens or 0
         output = usage.output_tokens or 0
         written = usage.cache_creation_input_tokens or 0
@@ -182,9 +184,11 @@ class Usage:
         self.output_tokens += output
         self.cache_write_tokens += written
         self.cache_read_tokens += read
-        self.cost_usd += (
+        cost = (
             fresh * price_in + written * price_in * 1.25 + read * price_read + output * price_out
         ) / 1_000_000
+        self.cost_usd += cost
+        return cost
 
 
 @dataclass
@@ -211,13 +215,22 @@ class ClaudeAgent:
     def predict(self, case: Case, tools: GitTools) -> Prediction:
         start = time.perf_counter()
         usage = Usage()
-        messages: list[dict[str, Any]] = [{"role": "user", "content": _first_message(case)}]
+        first_message = _first_message(case)
+        messages: list[dict[str, Any]] = [{"role": "user", "content": first_message}]
+        trace = Trace(
+            case_id=case.id,
+            method=self.name,
+            model=self.model,
+            system_prompt=SYSTEM_PROMPT,
+            first_message=first_message,
+        )
         tool_calls = 0
         nudged = False
         fallbacks = 0
 
         def finish(error: str | None = None, answer: Answer | None = None) -> Prediction:
             note = f" ({fallbacks} fallback)" if fallbacks else ""
+            trace.error = error
             return Prediction(
                 case_id=case.id,
                 method=self.name,
@@ -227,9 +240,11 @@ class ClaudeAgent:
                 seconds=time.perf_counter() - start,
                 cost_usd=usage.cost_usd,
                 error=error,
+                trace=trace,
             )
 
         for turn in range(1, self.max_turns + 1):
+            asked = time.perf_counter()
             response = self.client.beta.messages.create(
                 model=self.model,
                 max_tokens=MAX_TOKENS,
@@ -241,7 +256,9 @@ class ClaudeAgent:
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
             )
-            usage.add(response.model, response.usage)
+            record = _turn_record(turn, response, usage.add(response.model, response.usage))
+            record.seconds = time.perf_counter() - asked
+            trace.turns.append(record)
             fallbacks += sum(1 for block in response.content if block.type == "fallback")
             # Always append the full content: thinking blocks must be sent back unchanged.
             messages.append({"role": "assistant", "content": response.content})
@@ -254,6 +271,7 @@ class ClaudeAgent:
             tool_uses = [block for block in response.content if block.type == "tool_use"]
             submit = next((b for b in tool_uses if b.name == SUBMIT_TOOL), None)
             if submit is not None:
+                trace.answer = dict(submit.input)
                 try:
                     return finish(answer=Answer.model_validate(submit.input))
                 except ValidationError as error:
@@ -265,15 +283,26 @@ class ClaudeAgent:
                 if nudged:
                     return finish(error="ended without submitting an answer")
                 nudged = True
-                messages.append(
-                    {"role": "user", "content": f"Call {SUBMIT_TOOL} now with your best answer."}
-                )
+                nudge = f"Call {SUBMIT_TOOL} now with your best answer."
+                record.notes.append(nudge)
+                messages.append({"role": "user", "content": nudge})
                 continue
 
             results: list[dict[str, Any]] = []
             for block in tool_uses:
                 tool_calls += 1
+                started = time.perf_counter()
                 output, is_error = _run_tool(tools, block.name, block.input)
+                record.tool_calls.append(
+                    ToolCall(
+                        id=block.id,
+                        name=block.name,
+                        input=dict(block.input) if isinstance(block.input, dict) else {},
+                        output=output,
+                        is_error=is_error,
+                        seconds=time.perf_counter() - started,
+                    )
+                )
                 results.append(
                     {
                         "type": "tool_result",
@@ -283,17 +312,34 @@ class ClaudeAgent:
                     }
                 )
             if turn >= self.max_turns - 1 or usage.cost_usd >= 0.8 * self.max_cost_usd:
-                results.append(
-                    {
-                        "type": "text",
-                        "text": f"Budget almost used up. Call {SUBMIT_TOOL} now.",
-                    }
-                )
+                warning = f"Budget almost used up. Call {SUBMIT_TOOL} now."
+                record.notes.append(warning)
+                results.append({"type": "text", "text": warning})
             if usage.cost_usd >= self.max_cost_usd:
                 return finish(error=f"cost limit ${self.max_cost_usd:.2f} reached")
             messages.append({"role": "user", "content": results})
 
         return finish(error=f"turn limit {self.max_turns} reached")
+
+
+def _turn_record(number: int, response: Any, cost_usd: float) -> Turn:
+    """What one response said, for the trace. Tool outputs are added after they run."""
+    usage = response.usage
+    blocks = response.content
+    return Turn(
+        number=number,
+        model=response.model,
+        stop_reason=response.stop_reason,
+        thinking="\n\n".join(
+            getattr(b, "thinking", "") or "" for b in blocks if b.type == "thinking"
+        ),
+        text="\n\n".join(b.text for b in blocks if b.type == "text"),
+        input_tokens=usage.input_tokens or 0,
+        output_tokens=usage.output_tokens or 0,
+        cache_write_tokens=usage.cache_creation_input_tokens or 0,
+        cache_read_tokens=usage.cache_read_input_tokens or 0,
+        cost_usd=cost_usd,
+    )
 
 
 def _first_message(case: Case) -> str:

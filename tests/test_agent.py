@@ -7,10 +7,8 @@ import pytest
 
 from reg_hunt.agent import SUBMIT_TOOL, TOOL_DEFINITIONS, ClaudeAgent, Usage
 from reg_hunt.dataset import Case
-from reg_hunt.git import run_git
 from reg_hunt.tools import GitTools
 from tests.conftest import FakeKernel
-from tests.test_evaluation import _case
 
 
 def _usage(fresh: int = 1000, output: int = 100, written: int = 0, read: int = 0) -> Any:
@@ -57,21 +55,13 @@ def _agent(fake: FakeClaude, **settings: Any) -> ClaudeAgent:
     return ClaudeAgent(client_factory=lambda: fake, **settings)
 
 
-@pytest.fixture
-def setup(fake_kernel: FakeKernel) -> tuple[Case, GitTools, FakeKernel]:
-    shas = fake_kernel.shas
-    base = run_git(fake_kernel.path, "rev-parse", f"{shas['fix_rx']}^").strip()
-    case = _case(shas["fix_rx"][:12], base_sha=base, culprit_sha=shas["add_rx"])
-    return case, GitTools(fake_kernel.path, base), fake_kernel
-
-
 def _submit(suspects: list[str], confidence: float = 0.8, block_id: str = "s1") -> Any:
     arguments = {"suspects": suspects, "reasoning": "It added the line.", "confidence": confidence}
     return _tool(SUBMIT_TOOL, arguments, block_id)
 
 
-def test_tool_calls_then_answer(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, kernel = setup
+def test_tool_calls_then_answer(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, kernel = agent_case
     culprit = kernel.shas["add_rx"][:12]
     fake = FakeClaude(
         [
@@ -94,8 +84,8 @@ def test_tool_calls_then_answer(setup: tuple[Case, GitTools, FakeKernel]) -> Non
     assert "not a valid path" in results[1]["content"] and results[1]["is_error"] is True
 
 
-def test_request_settings(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_request_settings(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     fake = FakeClaude([_response(_submit([]))])
     _agent(fake).predict(case, tools)
     request = fake.requests[0]
@@ -108,9 +98,9 @@ def test_request_settings(setup: tuple[Case, GitTools, FakeKernel]) -> None:
 
 
 def test_nudges_once_when_claude_stops_without_answer(
-    setup: tuple[Case, GitTools, FakeKernel],
+    agent_case: tuple[Case, GitTools, FakeKernel],
 ) -> None:
-    case, tools, _ = setup
+    case, tools, _ = agent_case
     fake = FakeClaude(
         [_response(_text("I think..."), stop="end_turn"), _response(_submit(["abc1234"]))]
     )
@@ -120,36 +110,36 @@ def test_nudges_once_when_claude_stops_without_answer(
 
 
 def test_gives_up_after_second_stop_without_answer(
-    setup: tuple[Case, GitTools, FakeKernel],
+    agent_case: tuple[Case, GitTools, FakeKernel],
 ) -> None:
-    case, tools, _ = setup
+    case, tools, _ = agent_case
     fake = FakeClaude([_response(_text("Hmm."), stop="end_turn")] * 2)
     prediction = _agent(fake).predict(case, tools)
     assert prediction.error == "ended without submitting an answer"
 
 
-def test_refusal(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_refusal(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     details = SimpleNamespace(category="cyber", explanation="...")
     fake = FakeClaude([_response(stop="refusal", stop_details=details)])
     assert _agent(fake).predict(case, tools).error == "refusal (cyber)"
 
 
-def test_fallback_is_noted(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_fallback_is_noted(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     fallback = SimpleNamespace(type="fallback")
     fake = FakeClaude([_response(fallback, _submit(["abc1234"]))])
     assert "(1 fallback)" in _agent(fake).predict(case, tools).reasoning
 
 
-def test_invalid_answer(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_invalid_answer(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     fake = FakeClaude([_response(_submit(["abc1234"], confidence=5.0))])
     assert _agent(fake).predict(case, tools).error == "invalid answer: 1 problems"
 
 
-def test_turn_limit_warns_then_stops(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_turn_limit_warns_then_stops(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     fake = FakeClaude([_response(_tool("list_files", {"path": "include/linux/mlx5"}))] * 3)
     prediction = _agent(fake, max_turns=3).predict(case, tools)
     assert prediction.error == "turn limit 3 reached"
@@ -157,8 +147,8 @@ def test_turn_limit_warns_then_stops(setup: tuple[Case, GitTools, FakeKernel]) -
     assert warning == {"type": "text", "text": f"Budget almost used up. Call {SUBMIT_TOOL} now."}
 
 
-def test_cost_limit_stops(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_cost_limit_stops(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case, tools, _ = agent_case
     expensive = _usage(fresh=1_000_000)  # $4.00 in one turn
     fake = FakeClaude(
         [_response(_tool("list_files", {"path": "include/linux/mlx5"}), usage=expensive)]
@@ -168,8 +158,10 @@ def test_cost_limit_stops(setup: tuple[Case, GitTools, FakeKernel]) -> None:
     assert prediction.cost_usd == pytest.approx(4.0 + 100 * 20 / 1_000_000)
 
 
-def test_bad_tool_arguments_go_back_as_errors(setup: tuple[Case, GitTools, FakeKernel]) -> None:
-    case, tools, _ = setup
+def test_bad_tool_arguments_go_back_as_errors(
+    agent_case: tuple[Case, GitTools, FakeKernel],
+) -> None:
+    case, tools, _ = agent_case
     fake = FakeClaude(
         [
             _response(_tool("git_show", {"commit": "abc1234"}), _tool("nope", {}, "t2")),

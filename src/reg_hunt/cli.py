@@ -42,6 +42,7 @@ from reg_hunt.kernel import (
 from reg_hunt.methods import METHODS
 from reg_hunt.prediction import answer_rank
 from reg_hunt.tools import GitTools
+from reg_hunt.trace import format_trace, load_trace, save_trace, trace_path
 
 SAMPLE_SIZE = 3
 
@@ -84,8 +85,18 @@ def build_parser() -> argparse.ArgumentParser:
     predict = commands.add_parser("predict", help="Run one method on one case.")
     predict.add_argument("case_id", help="The case id (the first 12 characters of the fix).")
     predict.add_argument("--method", choices=sorted(METHODS), default="keyword")
+    predict.add_argument("--save-trace", type=Path, help="Save the agent's trace to this file.")
     _add_repo_argument(predict)
     _add_dataset_argument(predict)
+
+    trace = commands.add_parser("trace", help="Show an agent's step-by-step record for a case.")
+    trace.add_argument("name", help="The run name, e.g. claude-v1.")
+    trace.add_argument("case_id")
+    trace.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
+    trace.add_argument(
+        "--lines", type=int, default=15, help="Lines of each tool output to show (default: 15)."
+    )
+    trace.add_argument("--prompt", action="store_true", help="Also show the system prompt.")
 
     evals = commands.add_parser("eval", help="Score methods on a fixed sample of cases.")
     eval_commands = evals.add_subparsers(dest="eval_command", metavar="<action>")
@@ -155,7 +166,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "dataset" and args.dataset_command == "show":
         return _dataset_show(args.path, args.split, args.n, args.seed)
     if args.command == "predict":
-        return _predict(args.case_id, args.method, args.repo, args.path)
+        return _predict(args.case_id, args.method, args.repo, args.path, args.save_trace)
+    if args.command == "trace":
+        return _show_trace(args.runs_dir / args.name, args.case_id, args.lines, args.prompt)
     if args.command == "eval" and args.eval_command == "sample":
         return _eval_sample(args.path, args.out, args.dev_size, args.seed, args.force)
     if args.command == "eval" and args.eval_command == "run":
@@ -215,7 +228,18 @@ def _eval_run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _predict(case_id: str, method_name: str, repo: Path, path: Path) -> int:
+def _show_trace(run_dir: Path, case_id: str, max_lines: int, show_prompt: bool) -> int:
+    path = trace_path(run_dir, case_id)
+    if not path.exists():
+        print(f"No trace at {path}. Only agent runs save traces.")
+        return 1
+    print(format_trace(load_trace(path), max_output_lines=max_lines, show_prompt=show_prompt))
+    return 0
+
+
+def _predict(
+    case_id: str, method_name: str, repo: Path, path: Path, trace_file: Path | None = None
+) -> int:
     case = next((c for c in load_cases(path) if c.id == case_id), None)
     if case is None:
         print(f"No case with id {case_id} in {path}.")
@@ -234,6 +258,12 @@ def _predict(case_id: str, method_name: str, repo: Path, path: Path) -> int:
         print(f"  {position:>2}. {suspect}{marker}")
     found = f"rank {rank}" if rank else "not in the suspects"
     print(f"Culprit {case.culprit_sha[:12]} ({case.culprit_subject}): {found}")
+    if trace_file is not None:
+        if prediction.trace is None:
+            print(f"The {method_name} method keeps no trace.")
+        else:
+            save_trace(prediction.trace, trace_file)
+            print(f"Trace saved to {trace_file}.")
     return 0
 
 

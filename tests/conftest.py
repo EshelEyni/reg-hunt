@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from reg_hunt.dataset import Case
 from reg_hunt.git import run_git
+from reg_hunt.tools import GitTools
 
 MLX5_FILE = "drivers/net/ethernet/mellanox/mlx5/core/en_main.c"
 MLX5_HEADER = "include/linux/mlx5/driver.h"
@@ -106,3 +108,14 @@ def fake_kernel(_fake_kernel_template: FakeKernel, tmp_path: Path) -> FakeKernel
     repo = tmp_path / "linux"
     shutil.copytree(_fake_kernel_template.path, repo)
     return FakeKernel(path=repo, shas=dict(_fake_kernel_template.shas))
+
+
+@pytest.fixture
+def agent_case(fake_kernel: FakeKernel) -> tuple[Case, GitTools, FakeKernel]:
+    """The fix_rx case, frozen just before the fix, with its fenced tools."""
+    from tests.test_evaluation import _case
+
+    shas = fake_kernel.shas
+    base = run_git(fake_kernel.path, "rev-parse", f"{shas['fix_rx']}^").strip()
+    case = _case(shas["fix_rx"][:12], base_sha=base, culprit_sha=shas["add_rx"])
+    return case, GitTools(fake_kernel.path, base), fake_kernel

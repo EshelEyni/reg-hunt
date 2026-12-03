@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from reg_hunt.dataset import Case
 from reg_hunt.tools import GitTools
+from reg_hunt.trace import Trace
 
 
 class Prediction(BaseModel):
@@ -19,6 +20,8 @@ class Prediction(BaseModel):
     seconds: float = 0.0
     cost_usd: float = 0.0
     error: str | None = None
+    # The agent's full record. Saved to its own file, so it is left out of the JSON line.
+    trace: Trace | None = Field(default=None, exclude=True)
 
 
 class Method(Protocol):
