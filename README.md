@@ -29,7 +29,7 @@ gives a ground-truth answer to score the agent against.
 **Phase 2: a running app**
 
 11. Mock world: a fake team that plants bugs, a mock CI, and bug reports ✅
-12. Backend services, RAG, and reliability
+12. Backend services, RAG, and reliability ✅
 13. Dashboard
 
 **Later phases:** patch review agent, release-notes agent, feedback loop, MCP server, model
@@ -110,6 +110,38 @@ the suspect commit. One case had a trap commit in the same function, but the tra
 play: blame on the broken lines did not show it. These cases may be too easy: the log names the exact function that holds the bug. A harder world could put the
 bug in a helper that the named function calls.
 
+## The services
+
+The app runs as three small HTTP services (FastAPI). Each one can run on its own, in Docker, or in
+Kubernetes. Settings come from environment variables.
+
+| Service | Port | What it does |
+|---|---|---|
+| world | 8001 | The mock world over HTTP: tick it, plant a bug, read commits, CI runs, and cases. |
+| knowledge | 8002 | Search over 1,929 past mlx5 bugs, for the agent (RAG). |
+| hunter | 8003 | A job queue that runs a method on cases and grades the answers. |
+
+**RAG: search over past bugs.** The knowledge service ranks past fixes with BM25, a classic
+keyword-ranking formula. It needs no model and no API calls, so it is free and runs on a small
+server. The `claude-rag` method gives the agent one more tool, `search_past_bugs`. The search has
+the same time fence as the git tools: it only returns bugs fixed before the case's starting point.
+
+**Reliability.**
+
+- Calls between services retry on network errors and server errors, with growing waits. A 4xx error
+  is not retried, because the request itself is wrong.
+- The Claude API client retries rate limits and server errors.
+- If the knowledge service is down, the agent gets an error message for that tool and goes on
+  without it.
+- Hunts live in SQLite, so they survive a restart. A hunt that was running when the service stopped
+  goes back to the queue.
+- A crashed hunt is retried once. A finished answer is never retried, even a wrong one.
+- **A daily spending limit** (`HUNT_DAILY_BUDGET_USD`, default $1.00). Over the limit, the hunter
+  refuses new hunts and skips queued ones. Nothing calls Claude on its own: a hunt starts only when
+  someone asks for it.
+- Every request gets an id, which is passed from service to service. Logs are JSON lines, one per
+  event, with that id.
+
 ## Usage
 
 ```
@@ -125,6 +157,9 @@ uv run reg-hunt world init                         # start a mock world on the n
 uv run reg-hunt world tick -n 40                   # 40 days of commits and nightly CI runs
 uv run reg-hunt world log                          # the world's commits, with the bugs marked
 uv run reg-hunt eval run --method keyword --name world-keyword --path data/world/cases.jsonl --all-cases
+uv run reg-hunt serve world                        # http://localhost:8001/docs
+uv run reg-hunt serve knowledge                    # http://localhost:8002/docs
+uv run reg-hunt serve hunter                       # http://localhost:8003/docs
 ```
 
 ## Development

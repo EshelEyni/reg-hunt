@@ -110,14 +110,6 @@ def test_commit_file_changes_only_that_file(fake_kernel: FakeKernel) -> None:
     assert run_git(repo, "rev-parse", "HEAD").strip() == head
 
 
-@pytest.fixture
-def world(fake_kernel: FakeKernel, tmp_path: Path) -> World:
-    repo = fake_kernel.path
-    head = run_git(repo, "rev-parse", "HEAD").strip()
-    start = commit_file(repo, head, C_FILE, C_SOURCE, "net/mlx5e: Add fake\n", ALICE, WHEN)
-    return World.create(repo, tmp_path / "world", seed=3, start=start)
-
-
 def test_ci_catches_a_bug_and_files_a_case(world: World) -> None:
     bug = world.plant(BugKind.MEMORY_LEAK)
     assert bug is not None

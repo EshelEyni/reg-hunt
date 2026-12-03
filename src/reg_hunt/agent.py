@@ -51,6 +51,31 @@ first. Use only commit ids that you saw in tool output. Never make up an id.
 """
 
 SUBMIT_TOOL = "submit_answer"
+SEARCH_TOOL = "search_past_bugs"
+
+# Added to the system prompt only when the agent has the past-bugs search.
+SEARCH_NOTE = """
+You can also call search_past_bugs. It finds past mlx5 bugs with similar reports, and
+names the commit that caused each one. Use it early: similar past bugs often point to
+the same files, functions, and kinds of mistakes. Past bugs are hints, not answers.
+"""
+
+SEARCH_DEFINITION: dict[str, Any] = {
+    "name": SEARCH_TOOL,
+    "description": (
+        "Search past mlx5 bugs (fixed before now) whose reports are similar to a query. "
+        "Returns each bug's title, the commit that caused it, and its report."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "Words or code names."}},
+        "required": ["query"],
+        "additionalProperties": False,
+    },
+}
+
+# Finds past bugs like the query, as text. It also gets the case, to apply the time fence.
+Knowledge = Callable[[str, Case], str]
 
 
 class Answer(BaseModel):
@@ -199,7 +224,19 @@ class ClaudeAgent:
     max_turns: int = 30
     max_cost_usd: float = 1.00
     client_factory: Callable[[], Any] | None = None
+    knowledge: Knowledge | None = None  # The past-bugs search. None: no such tool.
     _client: Any = field(default=None, repr=False)
+
+    @property
+    def system_prompt(self) -> str:
+        return SYSTEM_PROMPT + SEARCH_NOTE if self.knowledge else SYSTEM_PROMPT
+
+    @property
+    def tool_definitions(self) -> list[dict[str, Any]]:
+        if self.knowledge is None:
+            return TOOL_DEFINITIONS
+        # Keep submit_answer last, after the search tool.
+        return [*TOOL_DEFINITIONS[:-1], SEARCH_DEFINITION, TOOL_DEFINITIONS[-1]]
 
     @property
     def client(self) -> Any:
@@ -209,7 +246,8 @@ class ClaudeAgent:
             else:
                 import anthropic
 
-                self._client = anthropic.Anthropic()
+                # The SDK retries rate limits and server errors, with growing waits.
+                self._client = anthropic.Anthropic(max_retries=4, timeout=300)
         return self._client
 
     def predict(self, case: Case, tools: GitTools) -> Prediction:
@@ -221,7 +259,7 @@ class ClaudeAgent:
             case_id=case.id,
             method=self.name,
             model=self.model,
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=self.system_prompt,
             first_message=first_message,
         )
         tool_calls = 0
@@ -248,8 +286,8 @@ class ClaudeAgent:
             response = self.client.beta.messages.create(
                 model=self.model,
                 max_tokens=MAX_TOKENS,
-                system=SYSTEM_PROMPT,
-                tools=TOOL_DEFINITIONS,
+                system=self.system_prompt,
+                tools=self.tool_definitions,
                 messages=messages,
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
@@ -292,7 +330,10 @@ class ClaudeAgent:
             for block in tool_uses:
                 tool_calls += 1
                 started = time.perf_counter()
-                output, is_error = _run_tool(tools, block.name, block.input)
+                if block.name == SEARCH_TOOL and self.knowledge is not None:
+                    output, is_error = _search(self.knowledge, block.input, case)
+                else:
+                    output, is_error = _run_tool(tools, block.name, block.input)
                 record.tool_calls.append(
                     ToolCall(
                         id=block.id,
@@ -340,6 +381,17 @@ def _turn_record(number: int, response: Any, cost_usd: float) -> Turn:
         cache_read_tokens=usage.cache_read_input_tokens or 0,
         cost_usd=cost_usd,
     )
+
+
+def _search(knowledge: Knowledge, arguments: Any, case: Case) -> tuple[str, bool]:
+    """Run the past-bugs search. If the service is down, the agent goes on without it."""
+    query = arguments.get("query") if isinstance(arguments, dict) else None
+    if not isinstance(query, str) or not query.strip():
+        return "search_past_bugs needs a non-empty query.", True
+    try:
+        return knowledge(query, case), False
+    except Exception as error:
+        return f"The past-bugs search is not available right now ({error}). Go on without it.", True
 
 
 def _first_message(case: Case) -> str:

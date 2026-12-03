@@ -49,6 +49,14 @@ from reg_hunt.world.world import DEFAULT_WORLD_DIR, World
 SAMPLE_SIZE = 3
 
 
+# Service name -> (module in reg_hunt.services, default port)
+SERVICES = {
+    "world": ("world_api", 8001),
+    "knowledge": ("knowledge_api", 8002),
+    "hunter": ("hunter_api", 8003),
+}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reg-hunt",
@@ -105,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
     for sub in world_commands.choices.values():
         _add_repo_argument(sub)
         sub.add_argument("--world-dir", type=Path, default=DEFAULT_WORLD_DIR)
+
+    serve = commands.add_parser("serve", help="Run one of the app's HTTP services.")
+    serve.add_argument("service", choices=sorted(SERVICES))
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, help="Default: world 8001, knowledge 8002, hunter 8003.")
 
     trace = commands.add_parser("trace", help="Show an agent's step-by-step record for a case.")
     trace.add_argument("name", help="The run name, e.g. claude-v1.")
@@ -191,6 +204,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _predict(args.case_id, args.method, args.repo, args.path, args.save_trace)
     if args.command == "world":
         return _world(args)
+    if args.command == "serve":
+        module, port = SERVICES[args.service]
+        import uvicorn
+
+        uvicorn.run(
+            f"reg_hunt.services.{module}:app_from_env",
+            factory=True,
+            host=args.host,
+            port=args.port or port,
+            log_level="warning",  # Each service writes its own JSON request logs.
+        )
+        return 0
     if args.command == "trace":
         return _show_trace(args.runs_dir / args.name, args.case_id, args.lines, args.prompt)
     if args.command == "eval" and args.eval_command == "sample":
