@@ -137,7 +137,7 @@ def _add_dataset_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    load_dotenv()  # Reads ANTHROPIC_API_KEY from a local .env file, if there is one.
+    load_dotenv(Path(".env"))  # ANTHROPIC_API_KEY from ./.env, if the file exists.
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "kernel" and args.kernel_command == "fetch":
