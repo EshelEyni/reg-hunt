@@ -16,7 +16,7 @@ gives a ground-truth answer to score the agent against.
 **Phase 1: the core (command line)**
 
 1. Project setup ✅
-2. Get the `mlx5` driver history
+2. Get the `mlx5` driver history ✅
 3. Dataset builder: real bugs from `Fixes:` tags
 4. Git tools with a time fence (the agent can't see the future)
 5. Baseline: a simple non-AI guesser
