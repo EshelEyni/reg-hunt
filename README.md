@@ -18,7 +18,7 @@ gives a ground-truth answer to score the agent against.
 1. Project setup ✅
 2. Get the `mlx5` driver history ✅
 3. Dataset builder: real bugs from `Fixes:` tags ✅
-4. Git tools with a time fence (the agent can't see the future)
+4. Git tools with a time fence (the agent can't see the future) ✅
 5. Baseline: a simple non-AI guesser
 6. Eval runner: the scoreboard
 7. Agent v1

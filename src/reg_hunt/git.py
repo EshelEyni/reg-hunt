@@ -27,13 +27,19 @@ def try_git(repo: Path, *args: str) -> bool:
     return _run(repo, args, None).returncode == 0
 
 
-def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
+def run_git(
+    repo: Path,
+    *args: str,
+    input_text: str | None = None,
+    ok_codes: tuple[int, ...] = (0,),
+) -> str:
     """Run a git command inside `repo` and return its standard output.
 
-    Raises GitError with git's own error message if the command fails.
+    Raises GitError with git's own error message if the exit code is not in `ok_codes`.
+    Some commands use exit code 1 for "nothing found" (`git grep`), not for errors.
     """
     result = _run(repo, args, input_text)
-    if result.returncode != 0:
+    if result.returncode not in ok_codes:
         command = " ".join(["git", *args])
         raise GitError(f"`{command}` failed: {result.stderr.strip()}")
     return result.stdout

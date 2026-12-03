@@ -1,6 +1,11 @@
-"""Shared test fixtures: a tiny fake kernel repository."""
+"""Shared test fixtures: a tiny fake kernel repository.
+
+The repo is built once per test session. Each test gets its own copy, so tests may
+add commits to it without affecting each other.
+"""
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +17,8 @@ MLX5_FILE = "drivers/net/ethernet/mellanox/mlx5/core/en_main.c"
 MLX5_HEADER = "include/linux/mlx5/driver.h"
 OTHER_FILE = "drivers/net/ethernet/intel/ice/ice_main.c"
 
+_IDENTITY = ["-c", "user.name=Test Dev", "-c", "user.email=dev@example.com"]
+
 
 @dataclass
 class FakeKernel:
@@ -20,28 +27,27 @@ class FakeKernel:
 
 
 def _commit(repo: Path, file: str, content: str, message: str, date: str) -> str:
+    """Write a file and commit it with a fixed author and date."""
     target = repo / file
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     run_git(repo, "add", file)
-    os.environ["GIT_AUTHOR_DATE"] = date
-    os.environ["GIT_COMMITTER_DATE"] = date
-    run_git(repo, "commit", "-q", "-F", "-", input_text=message)
+    saved = {key: os.environ.get(key) for key in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")}
+    os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = date
+    try:
+        run_git(repo, *_IDENTITY, "commit", "-q", "-F", "-", input_text=message)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
     return run_git(repo, "rev-parse", "HEAD").strip()
 
 
-@pytest.fixture
-def fake_kernel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeKernel:
-    """A git repo with 4 mlx5 commits (2 of them fixes) and 1 unrelated commit."""
-    monkeypatch.setenv("GIT_AUTHOR_NAME", "Test Dev")
-    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "dev@example.com")
-    monkeypatch.setenv("GIT_COMMITTER_NAME", "Test Dev")
-    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "dev@example.com")
-    monkeypatch.setenv("GIT_AUTHOR_DATE", "")
-    monkeypatch.setenv("GIT_COMMITTER_DATE", "")
-
-    repo = tmp_path / "linux"
-    repo.mkdir()
+def _build_fake_kernel(repo: Path) -> dict[str, str]:
+    """4 mlx5 commits (2 of them fixes) and 1 commit in another driver."""
+    repo.mkdir(parents=True)
     run_git(repo, "init", "-q", "-b", "master")
 
     shas: dict[str, str] = {}
@@ -85,4 +91,18 @@ def fake_kernel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeKernel:
         f'Fixes: {shas["add_rx"][:12]} ("net/mlx5e: Add RX ring size")\n',
         "2025-05-01T10:00:00+00:00",
     )
-    return FakeKernel(path=repo, shas=shas)
+    return shas
+
+
+@pytest.fixture(scope="session")
+def _fake_kernel_template(tmp_path_factory: pytest.TempPathFactory) -> FakeKernel:
+    repo = tmp_path_factory.mktemp("template") / "linux"
+    return FakeKernel(path=repo, shas=_build_fake_kernel(repo))
+
+
+@pytest.fixture
+def fake_kernel(_fake_kernel_template: FakeKernel, tmp_path: Path) -> FakeKernel:
+    """A private copy of the fake kernel repo for one test."""
+    repo = tmp_path / "linux"
+    shutil.copytree(_fake_kernel_template.path, repo)
+    return FakeKernel(path=repo, shas=dict(_fake_kernel_template.shas))

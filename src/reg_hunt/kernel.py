@@ -98,6 +98,19 @@ def fetch_kernel(
     run_git(dest, "config", "core.longpaths", "true")
     run_git(dest, "sparse-checkout", "set", *paths)
     run_git(dest, "checkout", KERNEL_BRANCH)
+    if is_partial_clone(dest):
+        # Download every past version of the checked-out folders in large batches.
+        # Without this, commands that read old file contents (`git log -S`, `git grep`
+        # on an old commit) fetch one file at a time, and a single search takes minutes.
+        run_git(dest, "backfill", "--sparse")
+
+
+def is_partial_clone(repo: Path) -> bool:
+    """True if the clone was made with a filter and can fetch missing files later."""
+    return (
+        run_git(repo, "config", "--get", "remote.origin.promisor", ok_codes=(0, 1)).strip()
+        == "true"
+    )
 
 
 def iter_commits(repo: Path, paths: Sequence[str] = MLX5_PATHS) -> Iterator[Commit]:
