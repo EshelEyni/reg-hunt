@@ -8,12 +8,10 @@ class GitError(RuntimeError):
     """Raised when a git command fails."""
 
 
-def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
-    """Run a git command inside `repo` and return its standard output.
-
-    Raises GitError with git's own error message if the command fails.
-    """
-    result = subprocess.run(
+def _run(
+    repo: Path, args: tuple[str, ...], input_text: str | None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         ["git", "-C", str(repo), *args],
         input=input_text,
         capture_output=True,
@@ -22,6 +20,19 @@ def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
         errors="replace",
         check=False,
     )
+
+
+def try_git(repo: Path, *args: str) -> bool:
+    """Run a yes/no git command (like `merge-base --is-ancestor`). True if it exits with 0."""
+    return _run(repo, args, None).returncode == 0
+
+
+def run_git(repo: Path, *args: str, input_text: str | None = None) -> str:
+    """Run a git command inside `repo` and return its standard output.
+
+    Raises GitError with git's own error message if the command fails.
+    """
+    result = _run(repo, args, input_text)
     if result.returncode != 0:
         command = " ".join(["git", *args])
         raise GitError(f"`{command}` failed: {result.stderr.strip()}")

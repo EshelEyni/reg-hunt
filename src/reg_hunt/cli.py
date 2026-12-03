@@ -1,10 +1,21 @@
 """Command-line entry point for reg-hunt."""
 
 import argparse
+import random
+from collections import Counter
 from collections.abc import Sequence
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from reg_hunt import __version__
+from reg_hunt.dataset import (
+    DEFAULT_DATASET_PATH,
+    DEFAULT_TEST_CUTOFF,
+    DropReason,
+    build_cases,
+    load_cases,
+    save_cases,
+)
 from reg_hunt.git import GitError
 from reg_hunt.kernel import (
     DEFAULT_KERNEL_DIR,
@@ -32,13 +43,44 @@ def build_parser() -> argparse.ArgumentParser:
         ("stats", "Count mlx5 commits and Fixes: tags."),
     ]:
         sub = kernel_commands.add_parser(name, help=help_text)
-        sub.add_argument(
-            "--repo",
-            type=Path,
-            default=DEFAULT_KERNEL_DIR,
-            help=f"Path to the kernel clone (default: {DEFAULT_KERNEL_DIR}).",
-        )
+        _add_repo_argument(sub)
+
+    dataset = commands.add_parser("dataset", help="Build and inspect the test cases.")
+    dataset_commands = dataset.add_subparsers(dest="dataset_command", metavar="<action>")
+    build = dataset_commands.add_parser("build", help="Turn mlx5 Fixes: commits into cases.")
+    _add_repo_argument(build)
+    _add_dataset_argument(build)
+    build.add_argument(
+        "--cutoff",
+        type=date.fromisoformat,
+        default=DEFAULT_TEST_CUTOFF.date(),
+        help="Fixes that landed on or after this date go to the test split "
+        f"(default: {DEFAULT_TEST_CUTOFF.date()}).",
+    )
+    show = dataset_commands.add_parser("show", help="Print a few cases to review by eye.")
+    _add_dataset_argument(show)
+    show.add_argument("--split", choices=["dev", "test"], help="Only show this split.")
+    show.add_argument("-n", type=int, default=5, help="How many cases to show (default: 5).")
+    show.add_argument("--seed", type=int, default=0, help="Random seed for picking cases.")
     return parser
+
+
+def _add_repo_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=DEFAULT_KERNEL_DIR,
+        help=f"Path to the kernel clone (default: {DEFAULT_KERNEL_DIR}).",
+    )
+
+
+def _add_dataset_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--path",
+        type=Path,
+        default=DEFAULT_DATASET_PATH,
+        help=f"Path to the cases file (default: {DEFAULT_DATASET_PATH}).",
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -48,7 +90,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _kernel_fetch(args.repo)
     if args.command == "kernel" and args.kernel_command == "stats":
         return _kernel_stats(args.repo)
+    if args.command == "dataset" and args.dataset_command == "build":
+        cutoff = datetime.combine(args.cutoff, time(), tzinfo=UTC)
+        return _dataset_build(args.repo, args.path, cutoff)
+    if args.command == "dataset" and args.dataset_command == "show":
+        return _dataset_show(args.path, args.split, args.n, args.seed)
     parser.print_help()
+    return 0
+
+
+def _dataset_build(repo: Path, path: Path, cutoff: datetime) -> int:
+    print("Building cases from the mlx5 history...")
+    result = build_cases(repo, test_cutoff=cutoff)
+    save_cases(result.cases, path)
+
+    print(f"\nFix commits found:  {result.candidates:,}")
+    for reason in DropReason:
+        print(f"  dropped: {reason.value:<40} {result.funnel[reason]:>5,}")
+    print(f"  kept:    {'':<40} {result.funnel['kept']:>5,}")
+    splits = Counter(case.split for case in result.cases)
+    print(f"\nSplit (cutoff {cutoff:%Y-%m-%d}): dev {splits['dev']:,}, test {splits['test']:,}")
+    print(f"Saved to {path}")
+    return 0
+
+
+def _dataset_show(path: Path, split: str | None, n: int, seed: int) -> int:
+    cases = [case for case in load_cases(path) if split is None or case.split == split]
+    for case in random.Random(seed).sample(cases, min(n, len(cases))):
+        print("=" * 80)
+        print(f"Case {case.id} [{case.split}]  fix landed {case.fix_date:%Y-%m-%d}")
+        print("-" * 80)
+        print(case.bug_report)
+        print("-" * 80)
+        print(f"ANSWER: {case.culprit_sha[:12]} {case.culprit_subject}")
+        print(
+            f"        landed {case.culprit_date:%Y-%m-%d}, "
+            f"{case.mlx5_commits_between} mlx5 commits before the fix"
+        )
     return 0
 
 

@@ -49,6 +49,7 @@ class FixesRef:
 class Commit:
     sha: str
     author_date: datetime
+    commit_date: datetime
     subject: str
     body: str
 
@@ -101,16 +102,17 @@ def fetch_kernel(
 
 def iter_commits(repo: Path, paths: Sequence[str] = MLX5_PATHS) -> Iterator[Commit]:
     """Yield non-merge commits that touch the given paths, newest first."""
-    log_format = _FIELD_SEP.join(["%H", "%aI", "%s", "%b"]) + _RECORD_SEP
+    log_format = _FIELD_SEP.join(["%H", "%aI", "%cI", "%s", "%b"]) + _RECORD_SEP
     output = run_git(repo, "log", "--no-merges", f"--format={log_format}", "--", *paths)
     for record in output.split(_RECORD_SEP):
         record = record.strip("\n")
         if not record:
             continue
-        sha, date, subject, body = record.split(_FIELD_SEP, 3)
+        sha, author_date, commit_date, subject, body = record.split(_FIELD_SEP, 4)
         yield Commit(
             sha=sha,
-            author_date=datetime.fromisoformat(date),
+            author_date=datetime.fromisoformat(author_date),
+            commit_date=datetime.fromisoformat(commit_date),
             subject=subject,
             body=body,
         )

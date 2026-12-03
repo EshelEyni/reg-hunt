@@ -7,7 +7,9 @@ authors = [
     { name = "EshelEyni", email = "esheleyni@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+]
 
 [project.scripts]
 reg-hunt = "reg_hunt.cli:main"
