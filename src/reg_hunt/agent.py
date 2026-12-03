@@ -1,0 +1,326 @@
+"""The Claude agent: a hand-written tool-use loop.
+
+Each turn, Claude reads the conversation and either calls tools or submits an answer.
+We run the tools, send their output back, and repeat. Two budgets stop runaway cases:
+a turn limit and a dollar limit. When either is close, we tell Claude to submit.
+"""
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, Field, ValidationError
+
+from reg_hunt.dataset import Case
+from reg_hunt.prediction import Prediction
+from reg_hunt.tools import GitTools, ToolError
+
+MODEL = "claude-opus-5-5"
+MAX_TOKENS = 16_000
+
+# Dollars per million tokens: input, output, cache read. A cache write costs 1.25x input.
+# The fallback model is priced separately, because it bills at its own rates.
+PRICES: dict[str, tuple[float, float, float]] = {
+    "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-opus-5": (5.0, 25.0, 0.50),
+}
+
+SYSTEM_PROMPT = """\
+You are a regression hunter for the Linux kernel mlx5 network driver (NVIDIA ConnectX).
+
+An engineer reports a bug. Your job: find the commit that introduced it.
+
+The repository is frozen at the moment just before the bug was fixed. Every tool sees
+only that past. The commit that fixes the bug does not exist yet, so do not look for it.
+
+How to work:
+- Read the report closely. Note the functions, structures, fields, and files it names,
+  and the behavior that is wrong.
+- Find the code involved, with grep_code and read_file.
+- Find when the wrong behavior appeared. Useful moves: git_log with code_change (commits
+  that added or removed a piece of code), git_blame on the suspicious lines, and
+  git_show to read a candidate commit's full diff.
+- The culprit is the commit whose change made the bug possible. That is often not the
+  last commit to touch the line: check that a candidate really introduced the problem.
+- Use the tools efficiently. Run independent calls in parallel.
+
+When you are done, call submit_answer once. Rank up to 10 suspect commits, most likely
+first. Use only commit ids that you saw in tool output. Never make up an id.
+"""
+
+SUBMIT_TOOL = "submit_answer"
+
+
+class Answer(BaseModel):
+    suspects: list[str] = Field(max_length=10)
+    reasoning: str
+    confidence: float = Field(ge=0, le=1)
+
+
+def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+_STR = {"type": "string"}
+_INT = {"type": "integer"}
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "git_log",
+        "description": (
+            "List commits before the fix, newest first, as `<sha> <date> <subject>` lines. "
+            "Filters combine. Default path: the whole mlx5 driver."
+        ),
+        "input_schema": _schema(
+            {
+                "path": {**_STR, "description": "Only commits touching this file or folder."},
+                "message_contains": {**_STR, "description": "Text in the commit message."},
+                "code_change": {
+                    **_STR,
+                    "description": "Exact text that the commit added or removed in the code.",
+                },
+                "since": {**_STR, "description": "YYYY-MM-DD"},
+                "until": {**_STR, "description": "YYYY-MM-DD"},
+                "max_count": {**_INT, "description": "At most 100. Default 30."},
+                "skip": {**_INT, "description": "Skip this many commits (for paging)."},
+            },
+            [],
+        ),
+    },
+    {
+        "name": "git_show",
+        "description": "Show one commit's full message and diff.",
+        "input_schema": _schema(
+            {
+                "sha": {**_STR, "description": "Commit id, 7 to 40 hex characters."},
+                "path": {**_STR, "description": "Only show the diff for this path."},
+            },
+            ["sha"],
+        ),
+    },
+    {
+        "name": "git_blame",
+        "description": "Show the commit that last changed each line in a range of a file.",
+        "input_schema": _schema(
+            {"path": _STR, "start_line": _INT, "end_line": _INT},
+            ["path", "start_line", "end_line"],
+        ),
+    },
+    {
+        "name": "grep_code",
+        "description": (
+            "Search the code with an extended regular expression. "
+            "Returns `path:line:text`. Default path: the whole mlx5 driver."
+        ),
+        "input_schema": _schema(
+            {"pattern": _STR, "path": {**_STR, "description": "Limit to this file or folder."}},
+            ["pattern"],
+        ),
+    },
+    {
+        "name": "read_file",
+        "description": "Read a file with line numbers, at most 500 lines per call.",
+        "input_schema": _schema(
+            {"path": _STR, "start_line": _INT, "end_line": _INT},
+            ["path"],
+        ),
+    },
+    {
+        "name": "list_files",
+        "description": "List the files and folders inside a folder.",
+        "input_schema": _schema({"path": _STR}, ["path"]),
+    },
+    {
+        "name": SUBMIT_TOOL,
+        "description": "Submit your final answer. Call this exactly once, at the end.",
+        "strict": True,
+        "input_schema": _schema(
+            {
+                "suspects": {
+                    "type": "array",
+                    "items": _STR,
+                    "description": "Up to 10 commit ids, most likely culprit first.",
+                },
+                "reasoning": {
+                    **_STR,
+                    "description": "A short explanation of why the first suspect is the culprit.",
+                },
+                "confidence": {
+                    "type": "number",
+                    "description": "Your confidence that the first suspect is right, 0 to 1.",
+                },
+            },
+            ["suspects", "reasoning", "confidence"],
+        ),
+    },
+]
+
+
+@dataclass
+class Usage:
+    """Token counts and dollar cost across all turns of one case."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+    cost_usd: float = 0.0
+
+    def add(self, model: str, usage: Any) -> None:
+        fresh = usage.input_tokens or 0
+        output = usage.output_tokens or 0
+        written = usage.cache_creation_input_tokens or 0
+        read = usage.cache_read_input_tokens or 0
+        price_in, price_out, price_read = PRICES.get(model, PRICES[MODEL])
+        self.input_tokens += fresh
+        self.output_tokens += output
+        self.cache_write_tokens += written
+        self.cache_read_tokens += read
+        self.cost_usd += (
+            fresh * price_in + written * price_in * 1.25 + read * price_read + output * price_out
+        ) / 1_000_000
+
+
+@dataclass
+class ClaudeAgent:
+    name: str = "claude-v1"
+    model: str = MODEL
+    effort: str = "medium"
+    max_turns: int = 30
+    max_cost_usd: float = 1.00
+    client_factory: Callable[[], Any] | None = None
+    _client: Any = field(default=None, repr=False)
+
+    @property
+    def client(self) -> Any:
+        if self._client is None:
+            if self.client_factory is not None:
+                self._client = self.client_factory()
+            else:
+                import anthropic
+
+                self._client = anthropic.Anthropic()
+        return self._client
+
+    def predict(self, case: Case, tools: GitTools) -> Prediction:
+        start = time.perf_counter()
+        usage = Usage()
+        messages: list[dict[str, Any]] = [{"role": "user", "content": _first_message(case)}]
+        tool_calls = 0
+        nudged = False
+        fallbacks = 0
+
+        def finish(error: str | None = None, answer: Answer | None = None) -> Prediction:
+            note = f" ({fallbacks} fallback)" if fallbacks else ""
+            return Prediction(
+                case_id=case.id,
+                method=self.name,
+                suspects=answer.suspects if answer else [],
+                reasoning=(answer.reasoning if answer else "") + note,
+                tool_calls=tool_calls,
+                seconds=time.perf_counter() - start,
+                cost_usd=usage.cost_usd,
+                error=error,
+            )
+
+        for turn in range(1, self.max_turns + 1):
+            response = self.client.beta.messages.create(
+                model=self.model,
+                max_tokens=MAX_TOKENS,
+                system=SYSTEM_PROMPT,
+                tools=TOOL_DEFINITIONS,
+                messages=messages,
+                output_config={"effort": self.effort},
+                cache_control={"type": "ephemeral"},
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            )
+            usage.add(response.model, response.usage)
+            fallbacks += sum(1 for block in response.content if block.type == "fallback")
+            # Always append the full content: thinking blocks must be sent back unchanged.
+            messages.append({"role": "assistant", "content": response.content})
+
+            if response.stop_reason == "refusal":
+                details = getattr(response, "stop_details", None)
+                category = getattr(details, "category", None)
+                return finish(error=f"refusal ({category})")
+
+            tool_uses = [block for block in response.content if block.type == "tool_use"]
+            submit = next((b for b in tool_uses if b.name == SUBMIT_TOOL), None)
+            if submit is not None:
+                try:
+                    return finish(answer=Answer.model_validate(submit.input))
+                except ValidationError as error:
+                    return finish(error=f"invalid answer: {error.error_count()} problems")
+
+            if not tool_uses:
+                if response.stop_reason == "max_tokens":
+                    return finish(error="hit max_tokens")
+                if nudged:
+                    return finish(error="ended without submitting an answer")
+                nudged = True
+                messages.append(
+                    {"role": "user", "content": f"Call {SUBMIT_TOOL} now with your best answer."}
+                )
+                continue
+
+            results: list[dict[str, Any]] = []
+            for block in tool_uses:
+                tool_calls += 1
+                output, is_error = _run_tool(tools, block.name, block.input)
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": output,
+                        "is_error": is_error,
+                    }
+                )
+            if turn >= self.max_turns - 1 or usage.cost_usd >= 0.8 * self.max_cost_usd:
+                results.append(
+                    {
+                        "type": "text",
+                        "text": f"Budget almost used up. Call {SUBMIT_TOOL} now.",
+                    }
+                )
+            if usage.cost_usd >= self.max_cost_usd:
+                return finish(error=f"cost limit ${self.max_cost_usd:.2f} reached")
+            messages.append({"role": "user", "content": results})
+
+        return finish(error=f"turn limit {self.max_turns} reached")
+
+
+def _first_message(case: Case) -> str:
+    return (
+        f"Bug report:\n\n<report>\n{case.bug_report}\n</report>\n\n"
+        "Find the commit that introduced this bug."
+    )
+
+
+def _run_tool(tools: GitTools, name: str, arguments: Any) -> tuple[str, bool]:
+    """Run one tool call. Returns (output, is_error). Errors go back to Claude as text."""
+    functions: dict[str, Callable[..., str]] = {
+        "git_log": tools.git_log,
+        "git_show": tools.git_show,
+        "git_blame": tools.git_blame,
+        "grep_code": tools.grep_code,
+        "read_file": tools.read_file,
+        "list_files": tools.list_files,
+    }
+    function = functions.get(name)
+    if function is None:
+        return f"Unknown tool {name!r}.", True
+    if not isinstance(arguments, dict):
+        return "Tool input must be a JSON object.", True
+    try:
+        return function(**arguments), False
+    except ToolError as error:
+        return str(error), True
+    except TypeError as error:
+        return f"Bad arguments for {name}: {error}", True
