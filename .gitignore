@@ -28,3 +28,6 @@ runs/
 # Logs written by local tools
 logs/
 *.log
+
+# npm (the root package.json only holds scripts)
+node_modules/

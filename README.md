@@ -158,6 +158,14 @@ A React and TypeScript web app (`dashboard/`). It talks to the three services th
 The top bar shows today's spending against the daily limit. A paid hunt needs a second click to
 confirm, so a stray click never spends money.
 
+To start the three services and the dashboard at once, run this from the repo root:
+
+```
+npm run setup   # once: installs the Python and npm packages
+npm run dev     # starts everything and opens http://localhost:5180; Ctrl+C stops it all
+npm run stop    # kills whatever still holds ports 8001, 8002, 8003, or 5180
+```
+
 ## Usage
 
 ```

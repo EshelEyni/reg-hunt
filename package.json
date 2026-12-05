@@ -1,0 +1,14 @@
+{
+  "name": "reg-hunt",
+  "private": true,
+  "description": "Scripts to run the whole app. The Python code is managed by uv, not npm.",
+  "scripts": {
+    "setup": "uv sync && npm install && npm --prefix dashboard install",
+    "dev": "concurrently --kill-others --names world,knowledge,hunter,dashboard --prefix-colors green,blue,magenta,yellow \"uv run reg-hunt serve world\" \"uv run reg-hunt serve knowledge\" \"uv run reg-hunt serve hunter\" \"npm --prefix dashboard run dev -- --open\"",
+    "stop": "kill-port 8001 8002 8003 5180"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "kill-port": "^2.0.1"
+  }
+}
