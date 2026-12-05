@@ -4,7 +4,6 @@ import { Empty, ErrorBox, Section, methodLabel, money, percent, useData } from "
 const SPLIT_NOTES: Record<string, string> = {
   dev: "Real mlx5 bugs from before mid-2026. The model may have seen some in training.",
   test: "Real mlx5 bugs after the model's training cutoff. The honest score.",
-  world: "Bugs planted by the mock world. New, so no model has seen them.",
 };
 
 export function ScoresPage() {
@@ -59,7 +58,7 @@ export function ScoresPage() {
         </ul>
       </Section>
 
-      <Section title="Hunts from this dashboard" aside={<span className="aside">Graded against the planted bug</span>}>
+      <Section title="Hunts from this dashboard" aside={<span className="aside">Graded against the commit named in Fixes:</span>}>
         <ErrorBox message={live.error} />
         {live.data && live.data.length === 0 && <Empty>No finished hunts yet.</Empty>}
         {live.data && live.data.length > 0 && (
@@ -71,7 +70,6 @@ export function ScoresPage() {
                   <th className="num">Graded hunts</th>
                   <th className="num">Found #1</th>
                   <th className="num">In top 3</th>
-                  <th className="num">Hand-filed (no answer key)</th>
                   <th className="num">Total cost</th>
                 </tr>
               </thead>
@@ -82,7 +80,6 @@ export function ScoresPage() {
                     <td className="num">{score.hunts}</td>
                     <td className="num">{score.top1} {score.hunts > 0 && <span className="muted">({percent(score.top1 / score.hunts)})</span>}</td>
                     <td className="num">{score.top3}</td>
-                    <td className="num">{score.unscored}</td>
                     <td className="num">{money(score.cost_usd)}</td>
                   </tr>
                 ))}

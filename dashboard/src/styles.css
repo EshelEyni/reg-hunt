@@ -90,8 +90,6 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .grow { flex: 1 1 18rem; min-width: 0; }
 .field-inline { color: var(--muted); font-size: 0.9em; }
-.form { display: grid; gap: 6px; max-width: 48rem; }
-.form label { font-weight: 500; margin-top: 4px; }
 .hint { color: var(--muted); font-size: 0.88em; margin: 0; }
 
 /* -- Top bar -- */
@@ -122,7 +120,6 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
 .section-head h2 { font-size: 1.05em; }
 .aside { color: var(--muted); font-size: 0.86em; }
-.subhead { font-size: 0.95em; margin-top: 6px; }
 .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
 .stack { display: grid; gap: 18px; min-width: 0; }
 @media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
@@ -130,44 +127,18 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .notice { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--info-soft); color: var(--fg); }
 .error { padding: 8px 12px; border-radius: 6px; background: var(--miss-soft); color: var(--miss); white-space: pre-wrap; }
 
-/* -- World -- */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stat {
-  display: grid; gap: 2px; text-align: left;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
-}
-.stat-link:hover { border-color: var(--accent); }
-.stat-label { color: var(--muted); font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; }
-.stat-value { font-size: 1.6em; font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat-note { color: var(--muted); font-size: 0.86em; }
-.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.control { display: grid; gap: 8px; }
-.list { list-style: none; margin: 0; padding: 0; display: grid; }
-.list li { padding: 6px 0; border-top: 1px solid var(--line); min-width: 0; }
-.list li:first-child { border-top: 0; }
-.commit { display: grid; grid-template-columns: 3.2rem 7.6rem minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
-.commit .subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); }
-.commit .sha { color: var(--muted); }
-.commit-bug .subject { font-weight: 500; }
-@media (max-width: 600px) { .commit { grid-template-columns: 3.2rem minmax(0, 1fr); } .commit .sha, .commit .small { display: none; } }
-.ci-run { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.dot-pass { background: var(--hit); }
-.dot-fail { background: var(--miss); }
-
 /* -- Tags and pills: state at a glance -- */
 .tag, .pill {
   display: inline-block; font-family: var(--mono); font-size: 0.75em; font-weight: 500;
   padding: 1px 7px; border-radius: 99px; white-space: nowrap;
 }
 .tag-bug { background: var(--miss-soft); color: var(--miss); }
-.tag-trap { background: var(--near-soft); color: var(--near); }
 .tag-hit { background: var(--hit-soft); color: var(--hit); margin-left: 8px; }
 .pill-hit { background: var(--hit-soft); color: var(--hit); }
 .pill-near { background: var(--near-soft); color: var(--near); }
 .pill-miss, .pill-failed { background: var(--miss-soft); color: var(--miss); }
 .pill-queued, .pill-running { background: var(--info-soft); color: var(--info); }
-.pill-skipped, .pill-done, .pill-unknown { background: var(--soft); color: var(--muted); }
+.pill-skipped, .pill-done { background: var(--soft); color: var(--muted); }
 
 /* -- Tables -- */
 .table-wrap { overflow-x: auto; }
@@ -225,13 +196,8 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .hits p { margin: 0; }
 .hit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .hits summary { cursor: pointer; color: var(--muted); }
-.filed { display: grid; gap: 8px; }
 
-/* -- Bots and the welcome window -------------------------------------------------- */
-.bot-name { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
-.bot-icon { flex: none; color: var(--info); }
-.tag-real { background: var(--hit-soft); color: var(--hit); }
-.tag-fake { background: var(--info-soft); color: var(--info); }
+/* -- The welcome window ------------------------------------------------------------ */
 .help { margin-left: auto; white-space: nowrap; }
 .help + .budget { margin-left: 4px; }
 

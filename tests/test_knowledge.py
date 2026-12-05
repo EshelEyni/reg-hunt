@@ -4,9 +4,8 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from reg_hunt.knowledge import BugIndex, PastBug, format_hits, past_bugs, tokenize
+from reg_hunt.knowledge import BugIndex, PastBug, format_hits, tokenize
 from reg_hunt.services.knowledge_api import create_app
-from tests.test_evaluation import _case
 
 
 def _bug(bug_id: str, title: str, report: str, day: int) -> PastBug:
@@ -59,11 +58,6 @@ def test_format_hits() -> None:
     assert "Fix health crash" in text and "Caused by ddddddddddd" in text
     assert "health pol..." in text
     assert format_hits([]) == "No similar past bugs found."
-
-
-def test_world_cases_are_not_past_bugs() -> None:
-    cases = [_case("a1"), _case("w1", split="world")]
-    assert [bug.id for bug in past_bugs(cases)] == ["a1"]
 
 
 def test_knowledge_service() -> None:

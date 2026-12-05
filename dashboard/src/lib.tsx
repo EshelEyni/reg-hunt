@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Hunt, HuntStatus } from "./api";
 
-// -- Routing: the page lives in the URL hash, like #/inbox/world-003 -------------------
+// -- Routing: the page lives in the URL hash, like #/cases/1a2b3c4d5e6f -----------------
 
 export function useRoute(): string[] {
   const read = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -111,37 +111,10 @@ export function StatusPill({ status }: { status: HuntStatus }) {
 
 export function RankBadge({ hunt }: { hunt: Hunt }) {
   if (hunt.status !== "done") return <StatusPill status={hunt.status} />;
-  if (hunt.case_id.startsWith("report-")) return <span className="pill pill-unknown">no answer key</span>;
   if (hunt.error && hunt.suspects.length === 0) return <span className="pill pill-failed">error</span>;
   if (hunt.rank === 1) return <span className="pill pill-hit">found #1</span>;
   if (hunt.rank) return <span className="pill pill-near">rank {hunt.rank}</span>;
   return <span className="pill pill-miss">missed</span>;
-}
-
-const BOT_TIP = "This is a bot, not a real person. It is part of the demo data. Its commits are made up by this app.";
-
-/** A small robot icon. */
-export function BotIcon() {
-  return (
-    <svg className="bot-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden>
-      <path d="M8 1.5v2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      <circle cx="8" cy="1.5" r="1" fill="currentColor" />
-      <rect x="2.5" y="4" width="11" height="9" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-      <circle cx="6" cy="8" r="1.2" fill="currentColor" />
-      <circle cx="10" cy="8" r="1.2" fill="currentColor" />
-      <path d="M6 11h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/** The name of a made-up team member, marked with a robot icon. */
-export function BotName({ name }: { name: string }) {
-  return (
-    <span className="bot-name" title={BOT_TIP} aria-label={`${name} (bot, demo data)`}>
-      <BotIcon />
-      {name}
-    </span>
-  );
 }
 
 export function ErrorBox({ message }: { message: string | undefined }) {

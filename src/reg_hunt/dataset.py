@@ -37,7 +37,7 @@ _TRAILER_RE = re.compile(
 _SHA_RE = re.compile(r"\b(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b")
 _EXTRA_BLANK_LINES_RE = re.compile(r"\n{3,}")
 
-Split = Literal["dev", "test", "world"]  # "world": cases from the mock world.
+Split = Literal["dev", "test"]
 
 
 class DropReason(StrEnum):

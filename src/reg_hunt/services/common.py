@@ -16,7 +16,6 @@ from fastapi import FastAPI, Request, Response
 
 from reg_hunt.dataset import DEFAULT_DATASET_PATH
 from reg_hunt.kernel import DEFAULT_KERNEL_DIR
-from reg_hunt.world.world import DEFAULT_WORLD_DIR
 
 request_id: ContextVar[str] = ContextVar("request_id", default="-")
 
@@ -25,8 +24,6 @@ request_id: ContextVar[str] = ContextVar("request_id", default="-")
 class Settings:
     repo: Path = DEFAULT_KERNEL_DIR
     dataset: Path = DEFAULT_DATASET_PATH
-    world_dir: Path = DEFAULT_WORLD_DIR
-    world_url: str = "http://localhost:8001"
     knowledge_url: str = "http://localhost:8002"
     hunter_db: Path = Path("data/hunter/hunts.db")
     runs_dir: Path = Path("runs")
@@ -40,8 +37,6 @@ class Settings:
         return cls(
             repo=Path(env.get("REG_HUNT_REPO", default.repo)),
             dataset=Path(env.get("REG_HUNT_DATASET", default.dataset)),
-            world_dir=Path(env.get("REG_HUNT_WORLD_DIR", default.world_dir)),
-            world_url=env.get("WORLD_URL", default.world_url),
             knowledge_url=env.get("KNOWLEDGE_URL", default.knowledge_url),
             hunter_db=Path(env.get("HUNTER_DB", default.hunter_db)),
             runs_dir=Path(env.get("RUNS_DIR", default.runs_dir)),

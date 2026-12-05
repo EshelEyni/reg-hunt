@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 
 // The browser talks to one address. In development, Vite forwards each /api/<service>
 // path to that service. In Docker (step 17), nginx does the same job.
-const services = { world: 8001, knowledge: 8002, hunter: 8003 };
+const services = { knowledge: 8002, hunter: 8003 };
 
 export default defineConfig({
   plugins: [react()],

@@ -1,4 +1,4 @@
-"""The hunter service: run the agent on cases, over HTTP.
+"""The hunter service: serve the real bug cases, and run the agent on them, over HTTP.
 
 Run: uv run reg-hunt serve hunter
 """
@@ -6,15 +6,24 @@ Run: uv run reg-hunt serve hunter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from reg_hunt.dataset import Case
 from reg_hunt.evaluation import DEFAULT_RUNS_DIR
 from reg_hunt.methods import METHODS
-from reg_hunt.services.common import ServiceError, Settings, add_request_logging, get_logger
-from reg_hunt.services.hunter import BudgetExceeded, Hunt, Hunter, HuntStore, WorldCases
+from reg_hunt.services.common import Settings, add_request_logging, get_logger
+from reg_hunt.services.hunter import (
+    BudgetExceeded,
+    CaseNotFound,
+    CasePage,
+    DatasetCases,
+    Hunt,
+    Hunter,
+    HuntStore,
+)
 from reg_hunt.services.scores import EvalRun, MethodScore, eval_runs, live_scores
 
 log = get_logger("hunter")
@@ -25,10 +34,6 @@ class HuntRequest(BaseModel):
     method: str = "claude"
 
 
-class SweepRequest(BaseModel):
-    method: str = "claude"
-
-
 class Budget(BaseModel):
     daily_budget_usd: float
     spent_today_usd: float
@@ -36,7 +41,7 @@ class Budget(BaseModel):
 
 
 def create_app(
-    hunter: Hunter, world: WorldCases | None = None, runs_dir: Path = DEFAULT_RUNS_DIR
+    hunter: Hunter, cases: DatasetCases | None = None, runs_dir: Path = DEFAULT_RUNS_DIR
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -82,24 +87,24 @@ def create_app(
             raise HTTPException(429, str(error)) from None
         except KeyError as error:
             raise HTTPException(400, str(error)) from None
-        except ServiceError as error:
-            raise HTTPException(404, f"Could not get case {request.case_id}: {error}") from None
+        except CaseNotFound as error:
+            raise HTTPException(404, str(error)) from None
 
-    @app.post("/hunts/sweep", status_code=202)
-    def sweep(request: SweepRequest) -> list[Hunt]:
-        """Queue a hunt for every world case that has none yet."""
-        if world is None:
-            raise HTTPException(400, "No world service is set up.")
-        queued = []
-        for case_id in world.all_ids():
-            if not hunter.store.has_hunt(case_id, request.method):
-                try:
-                    queued.append(hunter.submit(case_id, request.method))
-                except BudgetExceeded as error:
-                    if not queued:
-                        raise HTTPException(429, str(error)) from None
-                    break
-        return queued
+    @app.get("/cases")
+    def list_cases(
+        split: Literal["dev", "test"] | None = None, q: str = "", limit: int = 50, offset: int = 0
+    ) -> CasePage:
+        """The real bug cases, newest fix first. Filter by split and by words in the report."""
+        if cases is None:
+            return CasePage(total=0, cases=[])
+        return cases.find(split, q, min(max(limit, 1), 200), max(offset, 0))
+
+    @app.get("/cases/{case_id}")
+    def get_case(case_id: str) -> Case:
+        try:
+            return hunter.cases.get(case_id)
+        except CaseNotFound as error:
+            raise HTTPException(404, str(error)) from None
 
     @app.get("/hunts")
     def hunts(limit: int = 100) -> list[Hunt]:
@@ -127,13 +132,13 @@ def create_app(
 
 def app_from_env() -> FastAPI:
     settings = Settings.from_env()
-    world = WorldCases(settings.world_url)
+    cases = DatasetCases.from_file(settings.dataset)
     hunter = Hunter(
         store=HuntStore(settings.hunter_db),
-        cases=world,
+        cases=cases,
         methods=METHODS,
         repo=settings.repo,
         daily_budget_usd=settings.daily_budget_usd,
         workers=settings.hunt_workers,
     )
-    return create_app(hunter, world, settings.runs_dir)
+    return create_app(hunter, cases, settings.runs_dir)

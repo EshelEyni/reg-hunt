@@ -16,7 +16,7 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -24,9 +24,9 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from reg_hunt.dataset import Case
+from reg_hunt.dataset import Case, load_cases
 from reg_hunt.prediction import Method, Prediction, answer_rank
-from reg_hunt.services.common import call_service, get_logger
+from reg_hunt.services.common import get_logger
 from reg_hunt.tools import GitTools
 
 log = get_logger("hunter")
@@ -62,21 +62,70 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class CaseNotFound(LookupError):
+    pass
+
+
 class CaseSource(Protocol):
     def get(self, case_id: str) -> Case: ...
 
 
-class WorldCases:
-    """Cases from the world service."""
+class CaseSummary(BaseModel):
+    """One line of the case list. The full case, with the answer, comes from get()."""
 
-    def __init__(self, world_url: str) -> None:
-        self.world_url = world_url.rstrip("/")
+    id: str
+    split: str
+    title: str
+    fix_date: datetime
+    mlx5_commits_between: int
+
+
+class CasePage(BaseModel):
+    total: int  # Cases that match the filter, before paging.
+    cases: list[CaseSummary]
+
+
+class DatasetCases:
+    """The real bug cases from the dataset file, newest fix first. Kept in memory."""
+
+    def __init__(self, cases: Iterable[Case]) -> None:
+        ordered = sorted(cases, key=lambda case: case.fix_date, reverse=True)
+        self.cases = {case.id: case for case in ordered}
+
+    @classmethod
+    def from_file(cls, path: Path) -> "DatasetCases":
+        return cls(load_cases(path) if path.exists() else [])
 
     def get(self, case_id: str) -> Case:
-        return Case.model_validate(call_service("GET", f"{self.world_url}/cases/{case_id}"))
+        try:
+            return self.cases[case_id]
+        except KeyError:
+            raise CaseNotFound(f"No case {case_id!r}.") from None
 
-    def all_ids(self) -> list[str]:
-        return [case["id"] for case in call_service("GET", f"{self.world_url}/cases")]
+    def find(
+        self, split: str | None = None, query: str = "", limit: int = 50, offset: int = 0
+    ) -> CasePage:
+        """Filter by split and by words in the report, then return one page."""
+        words = query.lower().split()
+        found = [
+            case
+            for case in self.cases.values()
+            if (split is None or case.split == split)
+            and all(word in f"{case.id} {case.bug_report}".lower() for word in words)
+        ]
+        return CasePage(
+            total=len(found),
+            cases=[
+                CaseSummary(
+                    id=case.id,
+                    split=case.split,
+                    title=case.bug_report.split("\n", 1)[0],
+                    fix_date=case.fix_date,
+                    mlx5_commits_between=case.mlx5_commits_between,
+                )
+                for case in found[offset : offset + limit]
+            ],
+        )
 
 
 _COLUMNS = (

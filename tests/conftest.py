@@ -14,8 +14,6 @@ import pytest
 from reg_hunt.dataset import Case
 from reg_hunt.git import run_git
 from reg_hunt.tools import GitTools
-from reg_hunt.world.commits import commit_file
-from reg_hunt.world.world import World
 
 MLX5_FILE = "drivers/net/ethernet/mellanox/mlx5/core/en_main.c"
 MLX5_HEADER = "include/linux/mlx5/driver.h"
@@ -121,14 +119,3 @@ def agent_case(fake_kernel: FakeKernel) -> tuple[Case, GitTools, FakeKernel]:
     base = run_git(fake_kernel.path, "rev-parse", f"{shas['fix_rx']}^").strip()
     case = _case(shas["fix_rx"][:12], base_sha=base, culprit_sha=shas["add_rx"])
     return case, GitTools(fake_kernel.path, base), fake_kernel
-
-
-@pytest.fixture
-def world(fake_kernel: FakeKernel, tmp_path: Path) -> World:
-    """A mock world on the fake kernel, started from a commit that adds a small C file."""
-    from tests.test_world import ALICE, C_FILE, C_SOURCE, WHEN
-
-    repo = fake_kernel.path
-    head = run_git(repo, "rev-parse", "HEAD").strip()
-    start = commit_file(repo, head, C_FILE, C_SOURCE, "net/mlx5e: Add fake\n", ALICE, WHEN)
-    return World.create(repo, tmp_path / "world", seed=3, start=start)

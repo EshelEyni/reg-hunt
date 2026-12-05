@@ -59,7 +59,7 @@ class Hit(BaseModel):
 
 
 def past_bugs(cases: Iterable[Case]) -> list[PastBug]:
-    """Turn dataset cases into searchable past bugs. World cases are left out."""
+    """Turn dataset cases into searchable past bugs."""
     return [
         PastBug(
             id=case.id,
@@ -70,7 +70,6 @@ def past_bugs(cases: Iterable[Case]) -> list[PastBug]:
             culprit_subject=case.culprit_subject,
         )
         for case in cases
-        if case.split != "world"
     ]
 
 

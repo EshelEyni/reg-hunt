@@ -2,22 +2,20 @@ import { useState } from "react";
 import { api } from "./api";
 import { Welcome } from "./Welcome";
 import { go, money, useData, useRoute } from "./lib";
-import { AskPage } from "./pages/AskPage";
+import { CasesPage } from "./pages/CasesPage";
 import { HuntsPage } from "./pages/HuntsPage";
-import { InboxPage } from "./pages/InboxPage";
 import { ScoresPage } from "./pages/ScoresPage";
-import { WorldPage } from "./pages/WorldPage";
+import { SearchPage } from "./pages/SearchPage";
 
 const PAGES = [
-  { path: "world", label: "World" },
-  { path: "inbox", label: "Inbox" },
+  { path: "cases", label: "Bug cases" },
   { path: "hunts", label: "Hunts" },
   { path: "scores", label: "Scores" },
-  { path: "ask", label: "Ask" },
+  { path: "search", label: "Search" },
 ];
 
 export function App() {
-  const [page = "world", id] = useRoute();
+  const [page = "cases", id] = useRoute();
   const [welcome, setWelcome] = useState(true); // Opens on every page load.
   const budget = useData(api.budget, [page, id], { pollMs: 10000 });
 
@@ -25,7 +23,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-inner">
-          <button className="brand" onClick={() => go("world")}>
+          <button className="brand" onClick={() => go("cases")}>
             <span className="brand-mark" aria-hidden>reg</span>
             <span>Regression Hunter</span>
           </button>
@@ -59,14 +57,13 @@ export function App() {
         </div>
       </header>
       <main className="main">
-        {page === "world" && <WorldPage />}
-        {page === "inbox" && <InboxPage caseId={id} />}
+        {page === "cases" && <CasesPage caseId={id} />}
         {page === "hunts" && <HuntsPage huntId={id ? Number(id) : undefined} />}
         {page === "scores" && <ScoresPage />}
-        {page === "ask" && <AskPage />}
+        {page === "search" && <SearchPage />}
         {!PAGES.some((item) => item.path === page) && (
           <p>
-            No page here. <button className="link" onClick={() => go("world")}>Go to the world</button>
+            No page here. <button className="link" onClick={() => go("cases")}>Go to the bug cases</button>
           </p>
         )}
       </main>

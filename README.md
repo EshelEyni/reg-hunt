@@ -28,7 +28,7 @@ gives a ground-truth answer to score the agent against.
 
 **Phase 2: a running app**
 
-11. Mock world: a fake team that plants bugs, a mock CI, and bug reports ✅
+11. ~~Mock world~~: built, then removed. The app now runs on real bugs only.
 12. Backend services, RAG, and reliability ✅
 13. Dashboard ✅
 
@@ -83,43 +83,15 @@ give a wide confidence interval, so this is a first signal, not a result. Dev ca
 before the model's training cutoff, so the model may remember some of these fixes. Only the test split
 (after the cutoff) gives an honest score. The full runs come in steps 9 and 10.
 
-## The mock world
-
-Real cases run out, and the model may have seen old ones in training. The mock world makes new
-ones without limit.
-
-- **A fake team** makes commits on a side branch of the real kernel clone, on top of the real
-  history. Most commits are harmless: they add a comment to a function.
-- **Some commits plant a bug.** Each bug is a classic driver mistake in a real mlx5 function: a loop
-  that reads one item too far, a removed error check, a missing free, or a missing unlock. The
-  commit title reads like a normal cleanup, and harmless commits use the same kinds of titles.
-- **Traps.** Sometimes a harmless commit lands in the same function right after a bug. Then the
-  newest change to the function is not the culprit.
-- **A mock CI** runs once per tick. It catches each bug 2 to 10 commits after it landed, like real
-  tests that catch a bug days later.
-- **A mock engineer** files a bug report with a kernel log (KASAN, kmemleak, a hung task, or a NULL
-  pointer crash). The log names the function, but not the commit.
-
-Each report becomes a normal case with the split `world`, so the agent and the eval run on it
-unchanged. The keyword baseline scores 0% on 17 world cases. The bugs change one line inside a
-function, so searching for the function's name does not find them.
-
-The Claude agent found the culprit first in 3 of 3 world cases, for $0.41 in total. In all three,
-it took the same four steps: find the function, read it, run blame on the broken lines, and read
-the suspect commit. One case had a trap commit in the same function, but the trap never came into
-play: blame on the broken lines did not show it. These cases may be too easy: the log names the exact function that holds the bug. A harder world could put the
-bug in a helper that the named function calls.
-
 ## The services
 
-The app runs as three small HTTP services (FastAPI). Each one can run on its own, in Docker, or in
+The app runs as two small HTTP services (FastAPI). Each one can run on its own, in Docker, or in
 Kubernetes. Settings come from environment variables.
 
 | Service | Port | What it does |
 |---|---|---|
-| world | 8001 | The mock world over HTTP: tick it, plant a bug, read commits, CI runs, and cases. |
 | knowledge | 8002 | Search over 1,929 past mlx5 bugs, for the agent (RAG). |
-| hunter | 8003 | A job queue that runs a method on cases and grades the answers. |
+| hunter | 8003 | Serves the 1,929 real cases, and runs a method on them in a job queue that grades the answers. |
 
 **RAG: search over past bugs.** The knowledge service ranks past fixes with BM25, a classic
 keyword-ranking formula. It needs no model and no API calls, so it is free and runs on a small
@@ -144,26 +116,25 @@ the same time fence as the git tools: it only returns bugs fixed before the case
 
 ## The dashboard
 
-A React and TypeScript web app (`dashboard/`). It talks to the three services through one address.
+A React and TypeScript web app (`dashboard/`). It talks to the two services through one address.
 
-- **World:** the world's numbers, buttons to move time forward or plant a bug, the recent commits
-  (with planted bugs marked), and the nightly CI runs.
-- **Inbox:** every bug report. Open one to read it, start a hunt, and see the planted answer.
+- **Bug cases:** the 1,929 real cases, newest first. Filter by split or by words in the report.
+  Open one to read the report, start a hunt, and see the real answer.
 - **Hunts:** every job the hunter ran. Open one to see the agent's work step by step: each tool
   call with its input and output, and the tokens, time, and cost of each turn.
 - **Scores:** every saved eval run, with top-1 and its 95% confidence range, and how each method
   did on the hunts started from the dashboard.
-- **Ask:** search the past bugs (free), or file your own bug report and hunt it.
+- **Search:** search the past bugs (free).
 
 The top bar shows today's spending against the daily limit. A paid hunt needs a second click to
 confirm, so a stray click never spends money.
 
-To start the three services and the dashboard at once, run this from the repo root:
+To start both services and the dashboard at once, run this from the repo root:
 
 ```
 npm run setup   # once: installs the Python and npm packages
 npm run dev     # starts everything and opens http://localhost:5180; Ctrl+C stops it all
-npm run stop    # kills whatever still holds ports 8001, 8002, 8003, or 5180
+npm run stop    # kills whatever still holds ports 8002, 8003, or 5180
 ```
 
 ## Usage
@@ -177,11 +148,6 @@ uv run reg-hunt eval compare keyword-v1 recency-v1
 uv run reg-hunt predict <case-id> --method keyword # one case, step by step
 uv run reg-hunt eval run --method claude --name claude-v1 --limit 10 --budget 1.50
 uv run reg-hunt trace claude-v1 <case-id>          # every turn, tool call, and token
-uv run reg-hunt world init                         # start a mock world on the newest kernel commit
-uv run reg-hunt world tick -n 40                   # 40 days of commits and nightly CI runs
-uv run reg-hunt world log                          # the world's commits, with the bugs marked
-uv run reg-hunt eval run --method keyword --name world-keyword --path data/world/cases.jsonl --all-cases
-uv run reg-hunt serve world                        # http://localhost:8001/docs
 uv run reg-hunt serve knowledge                    # http://localhost:8002/docs
 uv run reg-hunt serve hunter                       # http://localhost:8003/docs
 cd dashboard && npm install && npm run dev         # http://localhost:5180

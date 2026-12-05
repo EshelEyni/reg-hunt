@@ -14,7 +14,7 @@ import {
   useData,
   when,
 } from "../lib";
-import { HuntTable } from "./InboxPage";
+import { HuntTable } from "./CasesPage";
 
 export function HuntsPage({ huntId }: { huntId?: number }) {
   return huntId === undefined ? <HuntList /> : <HuntView huntId={huntId} />;
@@ -30,7 +30,7 @@ function HuntList() {
       <Section title="Hunts" aside={<span className="aside">Every job the hunter has run. Newest first.</span>}>
         <ErrorBox message={hunts.error} />
         {hunts.data && hunts.data.length === 0 ? (
-          <Empty>No hunts yet. Open a report in the inbox and hunt it.</Empty>
+          <Empty>No hunts yet. Open a bug case and hunt it.</Empty>
         ) : (
           <HuntTable hunts={hunts.data ?? []} showCase />
         )}
@@ -64,7 +64,7 @@ function HuntView({ huntId }: { huntId: number }) {
         <>
           <Section
             title={`Hunt #${h.id} on ${h.case_id}`}
-            aside={<button className="link" onClick={() => go(`inbox/${h.case_id}`)}>Open the report</button>}
+            aside={<button className="link" onClick={() => go(`cases/${h.case_id}`)}>Open the case</button>}
           >
             <div className="facts">
               <Fact label="Method" value={methodLabel(h.method)} />
@@ -93,7 +93,7 @@ function HuntView({ huntId }: { huntId: number }) {
                     return (
                       <li key={`${sha}-${index}`} className={right ? "right" : ""}>
                         <span className="mono">{short(sha)}</span>
-                        {right && <span className="tag tag-hit">the planted bug</span>}
+                        {right && <span className="tag tag-hit">the real culprit</span>}
                       </li>
                     );
                   })}
@@ -102,7 +102,7 @@ function HuntView({ huntId }: { huntId: number }) {
               {h.reasoning && <p className="reasoning">{h.reasoning}</p>}
               {culprit && h.rank === null && (
                 <p className="muted small">
-                  The planted bug was <span className="mono">{short(culprit)}</span> {item.data?.culprit_subject}
+                  The real culprit was <span className="mono">{short(culprit)}</span> {item.data?.culprit_subject}
                 </p>
               )}
             </Section>

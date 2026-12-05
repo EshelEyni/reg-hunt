@@ -1,52 +1,4 @@
-// Types and calls for the three services. The types mirror the Python pydantic models.
-
-export type BugKind = "off-by-one" | "ignored-error" | "memory-leak" | "missing-unlock";
-export const BUG_KINDS: BugKind[] = ["off-by-one", "ignored-error", "memory-leak", "missing-unlock"];
-
-export interface WorldStatus {
-  tick: number;
-  clock: string;
-  head: string;
-  root_sha: string;
-  commits: number;
-  bugs_planted: number;
-  bugs_caught: number;
-  ci_runs: number;
-  ci_failures: number;
-  cases: number;
-}
-
-export interface WorldCommit {
-  sha: string;
-  tick: number;
-  kind: "noise" | "bug" | "distractor";
-  author: string;
-  subject: string;
-  path: string;
-  function: string;
-  date: string;
-}
-
-export interface PlantedBug {
-  culprit_sha: string;
-  kind: BugKind;
-  path: string;
-  function: string;
-  line: number;
-  subject: string;
-  date: string;
-  detect_after: number;
-  commits_since: number;
-  case_id: string | null;
-}
-
-export interface CiRun {
-  number: number;
-  tick: number;
-  head: string;
-  date: string;
-  failed_tests: string[];
-}
+// Types and calls for the two services. The types mirror the Python pydantic models.
 
 export interface Case {
   id: string;
@@ -56,10 +8,24 @@ export interface Case {
   fix_sha: string;
   fix_subject: string;
   fix_date: string;
-  culprit_sha: string; // Empty for hand-filed reports: nobody knows the answer.
+  culprit_sha: string;
   culprit_subject: string;
   culprit_date: string;
   mlx5_commits_between: number;
+}
+
+/** One line of the case list. */
+export interface CaseSummary {
+  id: string;
+  split: string;
+  title: string;
+  fix_date: string;
+  mlx5_commits_between: number;
+}
+
+export interface CasePage {
+  total: number;
+  cases: CaseSummary[];
 }
 
 export type HuntStatus = "queued" | "running" | "done" | "failed" | "skipped";
@@ -147,7 +113,6 @@ export interface MethodScore {
   hunts: number;
   top1: number;
   top3: number;
-  unscored: number;
   cost_usd: number;
 }
 
@@ -199,16 +164,12 @@ async function call<T>(service: string, path: string, body?: unknown): Promise<T
 }
 
 export const api = {
-  worldStatus: () => call<WorldStatus>("world", "/status"),
-  tick: (n: number) => call<{ status: WorldStatus; new_cases: string[] }>("world", "/tick", { n }),
-  plant: (kind: BugKind | null) => call<PlantedBug>("world", "/plant", { kind }),
-  commits: (limit = 30) => call<WorldCommit[]>("world", `/commits?limit=${limit}`),
-  bugs: () => call<PlantedBug[]>("world", "/bugs"),
-  runs: (limit = 30) => call<CiRun[]>("world", `/runs?limit=${limit}`),
-  cases: () => call<Case[]>("world", "/cases"),
-  reports: () => call<Case[]>("world", "/reports"),
-  getCase: (id: string) => call<Case>("world", `/cases/${encodeURIComponent(id)}`),
-  fileReport: (title: string, text: string) => call<Case>("world", "/reports", { title, text }),
+  cases: (split: string, query: string, limit: number, offset: number) => {
+    const params = new URLSearchParams({ q: query, limit: String(limit), offset: String(offset) });
+    if (split) params.set("split", split);
+    return call<CasePage>("hunter", `/cases?${params}`);
+  },
+  getCase: (id: string) => call<Case>("hunter", `/cases/${encodeURIComponent(id)}`),
 
   search: (query: string, k = 5) => call<SearchResponse>("knowledge", "/search", { query, k }),
 

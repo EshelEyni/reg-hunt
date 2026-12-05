@@ -1,4 +1,4 @@
-"""Tests for the world and hunter services, and for calls between services."""
+"""Tests for the hunter service, and for calls between services."""
 
 from pathlib import Path
 from typing import Any
@@ -9,11 +9,10 @@ from fastapi.testclient import TestClient
 
 from reg_hunt.dataset import Case
 from reg_hunt.prediction import Prediction
-from reg_hunt.services import hunter_api, world_api
+from reg_hunt.services import hunter_api
 from reg_hunt.services.common import ServiceError, call_service
-from reg_hunt.services.hunter import Hunter, HuntStatus, HuntStore
+from reg_hunt.services.hunter import CaseNotFound, DatasetCases, Hunter, HuntStatus, HuntStore
 from reg_hunt.tools import GitTools
-from reg_hunt.world.world import World
 from tests.conftest import FakeKernel
 from tests.test_agent import FakeClaude, _agent, _response, _submit, _tool
 
@@ -50,45 +49,7 @@ def test_call_service_does_not_retry_client_errors() -> None:
     assert seen == [404]
 
 
-# -- The world service ---------------------------------------------------------------
-
-
-def test_world_service(world: World) -> None:
-    client = TestClient(world_api.create_app(world))
-    assert client.get("/healthz").json()["ok"] is True
-    bug = client.post("/plant", json={"kind": "memory-leak"}).json()
-    assert bug["kind"] == "memory-leak"
-
-    world.state.bug_rate = 0.0  # Only harmless commits from now on.
-    for _ in range(20):
-        body = client.post("/tick", json={"n": 1}).json()
-        if body["new_cases"]:
-            break
-    assert body["new_cases"] == ["world-001"]
-    assert body["status"]["bugs_caught"] == 1
-
-    case = client.get("/cases/world-001").json()
-    assert case["culprit_sha"] == bug["culprit_sha"]
-    assert len(client.get("/cases").json()) == 1
-    assert client.get("/cases/nope").status_code == 404
-    assert client.get("/commits", params={"limit": 2}).json()[0]["sha"] == world.state.head
-    assert client.post("/tick", json={"n": 0}).status_code == 422
-
-
 # -- The hunter ----------------------------------------------------------------------
-
-
-class Cases:
-    def __init__(self, cases: list[Case]) -> None:
-        self.cases = {case.id: case for case in cases}
-
-    def get(self, case_id: str) -> Case:
-        if case_id not in self.cases:
-            raise ServiceError(f"no case {case_id}")
-        return self.cases[case_id]
-
-    def all_ids(self) -> list[str]:
-        return list(self.cases)
 
 
 class Scripted:
@@ -121,7 +82,7 @@ def _hunter(
 ) -> Hunter:
     return Hunter(
         store=HuntStore(db or Path(":memory:")),
-        cases=Cases([case]),
+        cases=DatasetCases([case]),
         methods={"scripted": lambda: method},
         repo=kernel,
         daily_budget_usd=budget,
@@ -191,23 +152,43 @@ def test_running_hunts_resume_after_restart(
 
 def test_hunter_service(case: Case, fake_kernel: FakeKernel) -> None:
     hunter = _hunter(case, fake_kernel.path, Scripted([case.culprit_sha[:12]]))
-    with TestClient(hunter_api.create_app(hunter, Cases([case]))) as client:  # type: ignore[arg-type]
+    with TestClient(hunter_api.create_app(hunter, DatasetCases([case]))) as client:
         assert client.get("/methods").json() == ["scripted"]
         assert (
             client.post("/hunts", json={"case_id": "nope", "method": "scripted"}).status_code == 404
         )
         assert client.post("/hunts", json={"case_id": case.id, "method": "x"}).status_code == 400
 
-        queued = client.post("/hunts/sweep", json={"method": "scripted"}).json()
-        assert [hunt["case_id"] for hunt in queued] == [case.id]
-        assert client.post("/hunts/sweep", json={"method": "scripted"}).json() == []
-
+        queued = client.post("/hunts", json={"case_id": case.id, "method": "scripted"}).json()
         hunter.run_one()
-        hunt = client.get(f"/hunts/{queued[0]['id']}").json()
+        hunt = client.get(f"/hunts/{queued['id']}").json()
         assert hunt["status"] == "done" and hunt["rank"] == 1
         assert client.get(f"/hunts/{hunt['id']}/trace").status_code == 404  # No trace kept.
         assert client.get("/hunts/999").status_code == 404
         assert client.get("/healthz").json()["hunts"] == {"done": 1}
+
+
+def test_case_list(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    case = agent_case[0]
+    older = case.model_copy(
+        update={"id": "older", "split": "test", "fix_date": case.fix_date.replace(year=2001)}
+    )
+    cases = DatasetCases([older, case])
+    page = cases.find()
+    assert page.total == 2 and [item.id for item in page.cases] == [case.id, "older"]
+    assert page.cases[0].title == case.bug_report.split("\n")[0]
+    assert [item.id for item in cases.find(split="test").cases] == ["older"]
+    assert cases.find(query="no-such-word").total == 0
+    assert cases.find(limit=1, offset=1).cases[0].id == "older"
+    with pytest.raises(CaseNotFound):
+        cases.get("nope")
+
+    hunter = _hunter(case, agent_case[2].path, Scripted([]))
+    client = TestClient(hunter_api.create_app(hunter, cases))
+    assert client.get("/cases", params={"split": "dev"}).json()["total"] == 1
+    assert client.get(f"/cases/{case.id}").json()["culprit_sha"] == case.culprit_sha
+    assert client.get("/cases/nope").status_code == 404
+    assert client.get("/cases", params={"split": "world"}).status_code == 422
 
 
 # -- The agent's past-bugs search ----------------------------------------------------

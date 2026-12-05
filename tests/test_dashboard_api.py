@@ -1,4 +1,4 @@
-"""Tests for the endpoints the dashboard needs: hand-filed reports and scores."""
+"""Tests for the endpoints the dashboard needs: scores."""
 
 from pathlib import Path
 
@@ -6,30 +6,12 @@ from fastapi.testclient import TestClient
 
 from reg_hunt.dataset import Case
 from reg_hunt.evaluation import run_eval
-from reg_hunt.services import hunter_api, world_api
+from reg_hunt.services import hunter_api
 from reg_hunt.services.hunter import Hunt, HuntStatus
 from reg_hunt.services.scores import eval_runs, live_scores
 from reg_hunt.tools import GitTools
-from reg_hunt.world.world import World
 from tests.conftest import FakeKernel
 from tests.test_services import Scripted, _hunter
-
-
-def test_file_a_report_by_hand(world: World) -> None:
-    client = TestClient(world_api.create_app(world))
-    response = client.post(
-        "/reports", json={"title": "RX stalls", "text": "Traffic stops after a resize."}
-    )
-    assert response.status_code == 201
-    report = response.json()
-    assert report["id"] == "report-001"
-    assert report["base_sha"] == world.state.head
-    assert report["culprit_sha"] == ""  # No one knows the answer.
-    assert client.get("/cases/report-001").json()["bug_report"].startswith("RX stalls\n\n")
-    assert [item["id"] for item in client.get("/reports").json()] == ["report-001"]
-    assert client.get("/cases").json() == []  # Reports are not scored cases.
-    assert client.post("/reports", json={"title": "x", "text": "short"}).status_code == 422
-    assert World.load(world.repo, world.folder).state.reports[0].id == "report-001"
 
 
 def test_eval_runs_summary(agent_case: tuple[Case, GitTools, FakeKernel], tmp_path: Path) -> None:
@@ -58,17 +40,15 @@ def _hunt(hunt_id: int, case_id: str, method: str, rank: int | None, cost: float
 
 def test_live_scores() -> None:
     hunts = [
-        _hunt(1, "world-001", "claude", 1, 0.10),
-        _hunt(2, "world-002", "claude", 3, 0.20),
-        _hunt(3, "report-001", "claude", None, 0.05),
-        _hunt(4, "world-001", "keyword", None, 0.0),
-        _hunt(5, "world-003", "keyword", None, 0.0).model_copy(
-            update={"status": HuntStatus.QUEUED}
-        ),
+        _hunt(1, "case-1", "claude", 1, 0.10),
+        _hunt(2, "case-2", "claude", 3, 0.20),
+        _hunt(3, "case-3", "claude", None, 0.05),
+        _hunt(4, "case-1", "keyword", None, 0.0),
+        _hunt(5, "case-3", "keyword", None, 0.0).model_copy(update={"status": HuntStatus.QUEUED}),
     ]
     scores = {score.method: score for score in live_scores(hunts)}
     claude = scores["claude"]
-    assert (claude.hunts, claude.top1, claude.top3, claude.unscored) == (2, 1, 2, 1)
+    assert (claude.hunts, claude.top1, claude.top3) == (3, 1, 2)
     assert claude.cost_usd == 0.35
     assert scores["keyword"].hunts == 1  # The queued hunt is not counted.
 

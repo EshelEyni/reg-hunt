@@ -26,7 +26,7 @@ class SplitScore(BaseModel):
 class EvalRun(BaseModel):
     name: str
     method: str
-    splits: dict[str, SplitScore]  # "dev", "test", "world", "all"
+    splits: dict[str, SplitScore]  # "dev", "test", "all"
 
 
 def eval_runs(runs_dir: Path) -> list[EvalRun]:
@@ -60,10 +60,9 @@ def eval_runs(runs_dir: Path) -> list[EvalRun]:
 
 class MethodScore(BaseModel):
     method: str
-    hunts: int  # Finished hunts with a known answer.
+    hunts: int  # Finished hunts.
     top1: int
     top3: int
-    unscored: int  # Finished hunts on hand-filed reports: nobody knows the answer.
     cost_usd: float
 
 
@@ -75,14 +74,12 @@ def live_scores(hunts: Iterable[Hunt]) -> list[MethodScore]:
             groups[hunt.method].append(hunt)
     scores = []
     for method, done in sorted(groups.items()):
-        known = [h for h in done if not h.case_id.startswith("report-")]
         scores.append(
             MethodScore(
                 method=method,
-                hunts=len(known),
-                top1=sum(h.rank == 1 for h in known),
-                top3=sum(h.rank is not None and h.rank <= 3 for h in known),
-                unscored=len(done) - len(known),
+                hunts=len(done),
+                top1=sum(h.rank == 1 for h in done),
+                top3=sum(h.rank is not None and h.rank <= 3 for h in done),
                 cost_usd=round(sum(h.cost_usd for h in done), 4),
             )
         )
