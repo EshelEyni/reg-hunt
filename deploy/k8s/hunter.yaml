@@ -1,0 +1,52 @@
+# Cases and the hunt queue. Exactly one copy: the queue lives in one SQLite file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hunter
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # Never two copies writing the same database.
+  selector:
+    matchLabels: { app: hunter }
+  template:
+    metadata:
+      labels: { app: hunter }
+    spec:
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+      containers:
+        - name: hunter
+          image: reg-hunt/app:local
+          imagePullPolicy: Never
+          command: ["reg-hunt", "serve", "hunter", "--host", "0.0.0.0"]
+          ports: [{ containerPort: 8003 }]
+          env:
+            - { name: KNOWLEDGE_URL, value: "http://knowledge:8002" }
+            - name: ANTHROPIC_API_KEY   # For paid hunts. Free methods work without it.
+              valueFrom:
+                secretKeyRef: { name: anthropic, key: ANTHROPIC_API_KEY, optional: true }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8003 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8003 }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: runs, mountPath: /app/runs, readOnly: true }
+      volumes:
+        - name: data
+          hostPath: { path: /srv/reg-hunt/data, type: Directory }
+        - name: runs
+          hostPath: { path: /srv/reg-hunt/runs, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hunter
+spec:
+  selector: { app: hunter }
+  ports: [{ port: 8003, targetPort: 8003 }]

@@ -33,8 +33,9 @@ gives a ground-truth answer to score the agent against.
 
 **Phase 3: ship it**
 
-13. Docker Compose: every service in a container
-14. Kubernetes on AWS, with k3s
+13. Docker Compose: every service in a container ✅
+14. Kubernetes with k3s, and a deploy script for one AWS server ✅ (tested on local k3s; not yet
+    deployed to AWS)
 15. Demo video and final README with results
 
 ## The dataset
@@ -138,6 +139,44 @@ npm run setup   # once: installs the Python and npm packages
 npm run dev     # starts everything and opens http://localhost:5180; Ctrl+C stops it all
 npm run stop    # kills whatever still holds ports 8002, 8003, or 5180
 ```
+
+## Containers and Kubernetes
+
+The same app runs in containers. There are two images:
+
+- `reg-hunt/app` (`Dockerfile`): Python, the code, and git. Both services use it; only the start
+  command differs. It runs as a normal user, not root.
+- `reg-hunt/dashboard` (`dashboard/Dockerfile`): the built React files, served by nginx. nginx
+  also forwards `/api/knowledge` and `/api/hunter` to the services, as Vite does in development.
+
+No data or secrets go into an image. The kernel clone, the dataset, the hunts database, and the
+eval runs are mounted from outside. The API key comes from `.env` or a Kubernetes secret.
+
+**Docker Compose** (needs Docker Desktop):
+
+```
+npm run docker:up     # builds and starts everything: http://localhost:8080
+npm run docker:logs   # follow the JSON logs of all three containers
+npm run docker:down   # stops it
+```
+
+**Kubernetes with k3s** (`deploy/k8s/`): one Deployment and Service per part, health checks,
+memory limits, and an Ingress that sends port 80 to the dashboard. The hunter keeps exactly one
+copy, because its queue lives in one SQLite file. `kernel-fetch-job.yaml` clones the kernel
+history on a new server.
+
+**One AWS server** (`deploy/aws/deploy.sh`): installs k3s on an Ubuntu server, copies the dataset,
+builds the images on this PC and loads them onto the server, applies the Kubernetes files, and
+clones the kernel there. Running it again updates the app.
+
+```
+deploy/aws/deploy.sh ubuntu@<server-ip> path/to/key.pem
+SEND_API_KEY=1 deploy/aws/deploy.sh ubuntu@<server-ip> path/to/key.pem   # also allow paid hunts
+```
+
+The server needs an x86_64 CPU, 4 GB of RAM (for example t3.medium), a 30 GB disk, and ports 22
+and 80 open to your own IP only. Keep port 80 closed to the world if you send the API key: anyone
+who can open the page can start paid hunts, up to the daily budget.
 
 ## Usage
 

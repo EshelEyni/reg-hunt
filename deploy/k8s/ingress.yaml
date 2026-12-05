@@ -1,0 +1,13 @@
+# k3s ships with Traefik. This sends outside traffic on port 80 to the dashboard.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reg-hunt
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: dashboard, port: { number: 80 } }

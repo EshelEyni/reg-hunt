@@ -1,0 +1,49 @@
+# The whole app in containers: npm run docker:up, then open http://localhost:8080
+name: reg-hunt
+
+x-python: &python
+  build: .
+  image: reg-hunt/app:local
+  volumes:
+    - ./data:/app/data   # kernel clone, dataset, hunts database
+    - ./runs:/app/runs   # saved eval runs, for the Scores page
+  restart: unless-stopped
+
+services:
+  knowledge:
+    <<: *python
+    command: ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/healthz')"]
+      interval: 10s
+      start_period: 20s
+
+  hunter:
+    <<: *python
+    command: ["reg-hunt", "serve", "hunter", "--host", "0.0.0.0"]
+    environment:
+      KNOWLEDGE_URL: http://knowledge:8002
+    env_file:
+      - path: .env        # ANTHROPIC_API_KEY, for paid hunts. Free methods work without it.
+        required: false
+    depends_on:
+      knowledge:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/healthz')"]
+      interval: 10s
+      start_period: 20s
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: reg-hunt/dashboard:local
+    ports:
+      - "8080:80"
+    depends_on:
+      knowledge:
+        condition: service_healthy
+      hunter:
+        condition: service_healthy
+    restart: unless-stopped

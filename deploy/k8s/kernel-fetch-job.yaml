@@ -1,0 +1,24 @@
+# Run once on a new server: clone the kernel history onto the node (about 2.5 GB).
+#   kubectl apply -f deploy/k8s/kernel-fetch-job.yaml
+#   kubectl -n reg-hunt logs -f job/kernel-fetch
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kernel-fetch
+  namespace: reg-hunt
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: { runAsUser: 10001, runAsGroup: 10001 }
+      containers:
+        - name: fetch
+          image: reg-hunt/app:local
+          imagePullPolicy: Never
+          command: ["reg-hunt", "kernel", "fetch"]
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+      volumes:
+        - name: data
+          hostPath: { path: /srv/reg-hunt/data, type: Directory }

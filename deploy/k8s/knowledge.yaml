@@ -1,0 +1,43 @@
+# Search over past bugs. It only reads data, so it could run more than one copy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: knowledge
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: knowledge }
+  template:
+    metadata:
+      labels: { app: knowledge }
+    spec:
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+      containers:
+        - name: knowledge
+          image: reg-hunt/app:local
+          imagePullPolicy: Never   # The image is loaded onto the node, not pulled.
+          command: ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
+          ports: [{ containerPort: 8002 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8002 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8002 }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: data, mountPath: /app/data, readOnly: true }
+      volumes:
+        - name: data
+          hostPath: { path: /srv/reg-hunt/data, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: knowledge
+spec:
+  selector: { app: knowledge }
+  ports: [{ port: 8002, targetPort: 8002 }]

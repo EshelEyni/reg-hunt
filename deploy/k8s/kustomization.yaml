@@ -1,0 +1,10 @@
+# Apply everything with: kubectl apply -k deploy/k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reg-hunt
+resources:
+  - namespace.yaml
+  - knowledge.yaml
+  - hunter.yaml
+  - dashboard.yaml
+  - ingress.yaml
