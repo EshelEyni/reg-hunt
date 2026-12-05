@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { api } from "./api";
+import { Welcome } from "./Welcome";
 import { go, money, useData, useRoute } from "./lib";
 import { AskPage } from "./pages/AskPage";
 import { HuntsPage } from "./pages/HuntsPage";
@@ -16,6 +18,7 @@ const PAGES = [
 
 export function App() {
   const [page = "world", id] = useRoute();
+  const [welcome, setWelcome] = useState(true); // Opens on every page load.
   const budget = useData(api.budget, [page, id], { pollMs: 10000 });
 
   return (
@@ -34,6 +37,7 @@ export function App() {
               </a>
             ))}
           </nav>
+          <button className="quiet help" onClick={() => setWelcome(true)}>How it works</button>
           <div className="budget" title="The hunter refuses new paid hunts once today's budget is used up.">
             {budget.data ? (
               <>
@@ -66,6 +70,7 @@ export function App() {
           </p>
         )}
       </main>
+      <Welcome open={welcome} onClose={() => setWelcome(false)} />
     </div>
   );
 }

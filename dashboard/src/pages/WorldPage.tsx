@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, BUG_KINDS, type BugKind } from "../api";
-import { Empty, ErrorBox, Section, go, short, useData, when } from "../lib";
+import { BotName, Empty, ErrorBox, Section, go, short, useData, when } from "../lib";
 
 export function WorldPage() {
   const status = useData(api.worldStatus, []);
@@ -52,7 +52,7 @@ export function WorldPage() {
       <ErrorBox message={status.error} />
       {s && (
         <div className="stats">
-          <Stat label="Day" value={s.tick} note={when(s.clock)} />
+          <Stat label="Pretend day" value={s.tick} note={when(s.clock)} />
           <Stat label="Commits" value={s.commits} note={`head ${short(s.head)}`} />
           <Stat label="Bugs planted" value={s.bugs_planted} note={`${s.bugs_planted - s.bugs_caught} not caught yet`} />
           <Stat label="CI runs" value={s.ci_runs} note={`${s.ci_failures} failed`} />
@@ -100,7 +100,7 @@ export function WorldPage() {
                 </span>
                 <span className="sha">{short(commit.sha)}</span>
                 <span className="subject">{commit.subject}</span>
-                <span className="muted small">{commit.author}</span>
+                <span className="muted small"><BotName name={commit.author} /></span>
               </li>
             ))}
           </ul>

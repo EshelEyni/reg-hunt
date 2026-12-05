@@ -226,3 +226,31 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .hit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .hits summary { cursor: pointer; color: var(--muted); }
 .filed { display: grid; gap: 8px; }
+
+/* -- Bots and the welcome window -------------------------------------------------- */
+.bot-name { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
+.bot-icon { flex: none; color: var(--info); }
+.tag-real { background: var(--hit-soft); color: var(--hit); }
+.tag-fake { background: var(--info-soft); color: var(--info); }
+.help { margin-left: auto; white-space: nowrap; }
+.help + .budget { margin-left: 4px; }
+
+.welcome {
+  width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  padding: 0; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); color: var(--fg);
+}
+.welcome::backdrop { background: rgb(0 0 0 / 0.45); }
+.welcome-body { padding: 22px 24px; display: grid; gap: 14px; }
+.welcome h2 { margin: 0; font-size: 1.35rem; outline: none; }
+.welcome p { margin: 0; }
+.welcome-lead { font-size: 1.02rem; }
+.welcome-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.welcome-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+.welcome-num {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 0.9rem;
+}
+.welcome-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 2px; }
+.welcome-box { background: var(--soft); border-radius: 8px; padding: 10px 14px; display: grid; gap: 4px; }
+.welcome-actions { display: flex; justify-content: flex-end; }
