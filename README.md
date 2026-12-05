@@ -28,12 +28,14 @@ gives a ground-truth answer to score the agent against.
 
 **Phase 2: a running app**
 
-11. ~~Mock world~~: built, then removed. The app now runs on real bugs only.
-12. Backend services, RAG, and reliability ✅
-13. Dashboard ✅
+11. Backend services, RAG, and reliability ✅
+12. Dashboard ✅
 
-**Later phases:** patch review agent, release-notes agent, feedback loop, MCP server, model
-comparison, and deployment on k3s.
+**Phase 3: ship it**
+
+13. Docker Compose: every service in a container
+14. Kubernetes on AWS, with k3s
+15. Demo video and final README with results
 
 ## The dataset
 
