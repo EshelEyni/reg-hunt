@@ -104,4 +104,6 @@ class LocalAgent(ClaudeAgent):
 
     def _context_almost_full(self, turn: Turn) -> bool:
         # The next request holds this turn's input, its output, and the new tool results.
-        return turn.input_tokens + turn.output_tokens >= 0.75 * self.context_tokens
+        # Ollama counts most of the input as cache reads, so count every kind of input.
+        prompt = turn.input_tokens + turn.cache_read_tokens + turn.cache_write_tokens
+        return prompt + turn.output_tokens >= 0.75 * self.context_tokens

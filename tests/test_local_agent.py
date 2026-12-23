@@ -129,6 +129,26 @@ def test_warns_before_the_context_is_full(
     assert warning["type"] == "text" and "submit_answer" in warning["text"]
 
 
+def test_context_counts_cached_input(agent_case: tuple[Case, GitTools, FakeKernel]) -> None:
+    """Ollama reports most of the prompt as cache reads, as in a real gemma4 trace."""
+    case, tools, _ = agent_case
+    cached = SimpleNamespace(
+        input_tokens=500,
+        output_tokens=500,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=7_000,
+    )
+    fake = FakeOllama(
+        [
+            _response(_tool("list_files", {"path": "include/linux/mlx5"}), usage=cached),
+            _response(_submit([]), usage=_local_usage()),
+        ]
+    )
+    _agent(fake, context_tokens=10_000).predict(case, tools)
+    warning = fake.requests[1]["messages"][-1]["content"][-1]
+    assert warning["type"] == "text" and "submit_answer" in warning["text"]
+
+
 def test_bad_setting_gives_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCAL_MAX_TOOL_CHARS", "8k")
     with pytest.raises(ValueError, match="LOCAL_MAX_TOOL_CHARS must be a whole number"):
