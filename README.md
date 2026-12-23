@@ -165,6 +165,15 @@ memory limits, and an Ingress that sends port 80 to the dashboard. The hunter ke
 copy, because its queue lives in one SQLite file. `kernel-fetch-job.yaml` clones the kernel
 history on a new server.
 
+```
+npm run k8s:up        # kubectl apply -k deploy/k8s: create or update everything
+npm run k8s:status    # pods, services and ingress in the reg-hunt namespace
+npm run k8s:down      # kubectl delete -k deploy/k8s: remove it all
+```
+
+These need `kubectl` pointed at a running cluster, with the `reg-hunt/app:local` and
+`reg-hunt/dashboard:local` images already loaded into it (build them with `docker compose build`).
+
 **One AWS server** (`deploy/aws/deploy.sh`): installs k3s on an Ubuntu server, copies the dataset,
 builds the images on this PC and loads them onto the server, applies the Kubernetes files, and
 clones the kernel there. Running it again updates the app.
