@@ -130,7 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run every case in the cases file, not the sample.",
     )
     run.add_argument("--limit", type=int, help="Only run the first N sample cases.")
-    run.add_argument("--workers", type=int, default=8)
+    run.add_argument(
+        "--workers",
+        type=int,
+        help="Cases at a time. Default: 8, or 1 for the local method (one model, one request).",
+    )
     run.add_argument(
         "--budget",
         type=float,
@@ -244,7 +248,7 @@ def _eval_run(args: argparse.Namespace) -> int:
         cases,
         args.repo,
         run_dir,
-        workers=args.workers,
+        workers=args.workers or (1 if args.method == "local" else 8),
         on_result=progress,
         budget_usd=args.budget,
     )

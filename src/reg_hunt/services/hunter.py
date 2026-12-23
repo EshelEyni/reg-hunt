@@ -304,12 +304,17 @@ class Hunter:
     def budget_left(self) -> float:
         return max(0.0, self.daily_budget_usd - self.spent_today())
 
+    def _is_free(self, method: str) -> bool:
+        """A local model costs nothing, so the daily budget does not stop it."""
+        factory = self.methods.get(method)
+        return factory is not None and bool(getattr(factory(), "free", False))
+
     # -- Adding hunts -----------------------------------------------------------------
 
     def submit(self, case_id: str, method: str) -> Hunt:
         if method not in self.methods:
             raise KeyError(f"Unknown method {method!r}.")
-        if self.budget_left() <= 0:
+        if self.budget_left() <= 0 and not self._is_free(method):
             raise BudgetExceeded(
                 f"Today's budget of ${self.daily_budget_usd:.2f} is used up. "
                 "Raise HUNT_DAILY_BUDGET_USD or wait until tomorrow (UTC)."
@@ -326,7 +331,7 @@ class Hunter:
         hunt = self.store.claim_next()
         if hunt is None:
             return None
-        if self.budget_left() <= 0:
+        if self.budget_left() <= 0 and not self._is_free(hunt.method):
             self.store.end(hunt.id, HuntStatus.SKIPPED, "The daily budget was used up.")
             return self.store.get(hunt.id)
         try:

@@ -8,7 +8,7 @@ a turn limit and a dollar limit. When either is close, we tell Claude to submit.
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -197,14 +197,19 @@ class Usage:
     cache_write_tokens: int = 0
     cache_read_tokens: int = 0
     cost_usd: float = 0.0
+    free: bool = False  # A local model: count the tokens, but they cost nothing.
 
     def add(self, model: str, usage: Any) -> float:
         """Add one response's usage. Returns that response's cost in dollars."""
-        fresh = usage.input_tokens or 0
-        output = usage.output_tokens or 0
-        written = usage.cache_creation_input_tokens or 0
-        read = usage.cache_read_input_tokens or 0
-        price_in, price_out, price_read = PRICES.get(model, PRICES[MODEL])
+        # A local server may leave out the cache fields, so read them with a default.
+        fresh = getattr(usage, "input_tokens", 0) or 0
+        output = getattr(usage, "output_tokens", 0) or 0
+        written = getattr(usage, "cache_creation_input_tokens", 0) or 0
+        read = getattr(usage, "cache_read_input_tokens", 0) or 0
+        if self.free:
+            price_in, price_out, price_read = 0.0, 0.0, 0.0
+        else:
+            price_in, price_out, price_read = PRICES.get(model, PRICES[MODEL])
         self.input_tokens += fresh
         self.output_tokens += output
         self.cache_write_tokens += written
@@ -226,6 +231,8 @@ class ClaudeAgent:
     client_factory: Callable[[], Any] | None = None
     knowledge: Knowledge | None = None  # The past-bugs search. None: no such tool.
     _client: Any = field(default=None, repr=False)
+    # Local models override this: their tokens cost nothing.
+    free: ClassVar[bool] = False
 
     @property
     def system_prompt(self) -> str:
@@ -250,9 +257,31 @@ class ClaudeAgent:
                 self._client = anthropic.Anthropic(max_retries=4, timeout=300)
         return self._client
 
+    def _ask(self, messages: list[dict[str, Any]]) -> Any:
+        """Send the conversation to the model once. Returns its response."""
+        return self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=MAX_TOKENS,
+            system=self.system_prompt,
+            tools=self.tool_definitions,
+            messages=messages,
+            output_config={"effort": self.effort},
+            cache_control={"type": "ephemeral"},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+
+    def _limit_output(self, output: str) -> str:
+        """Shorten a tool's output before the model sees it. Claude gets it whole."""
+        return output
+
+    def _context_almost_full(self, turn: Turn) -> bool:
+        """True when the conversation nears the model's context. Claude's is large enough."""
+        return False
+
     def predict(self, case: Case, tools: GitTools) -> Prediction:
         start = time.perf_counter()
-        usage = Usage()
+        usage = Usage(free=self.free)
         first_message = _first_message(case)
         messages: list[dict[str, Any]] = [{"role": "user", "content": first_message}]
         trace = Trace(
@@ -283,17 +312,7 @@ class ClaudeAgent:
 
         for turn in range(1, self.max_turns + 1):
             asked = time.perf_counter()
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                system=self.system_prompt,
-                tools=self.tool_definitions,
-                messages=messages,
-                output_config={"effort": self.effort},
-                cache_control={"type": "ephemeral"},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            )
+            response = self._ask(messages)
             record = _turn_record(turn, response, usage.add(response.model, response.usage))
             record.seconds = time.perf_counter() - asked
             trace.turns.append(record)
@@ -334,6 +353,7 @@ class ClaudeAgent:
                     output, is_error = _search(self.knowledge, block.input, case)
                 else:
                     output, is_error = _run_tool(tools, block.name, block.input)
+                output = self._limit_output(output)
                 record.tool_calls.append(
                     ToolCall(
                         id=block.id,
@@ -352,7 +372,11 @@ class ClaudeAgent:
                         "is_error": is_error,
                     }
                 )
-            if turn >= self.max_turns - 1 or usage.cost_usd >= 0.8 * self.max_cost_usd:
+            if (
+                turn >= self.max_turns - 1
+                or usage.cost_usd >= 0.8 * self.max_cost_usd
+                or self._context_almost_full(record)
+            ):
                 warning = f"Budget almost used up. Call {SUBMIT_TOOL} now."
                 record.notes.append(warning)
                 results.append({"type": "text", "text": warning})
@@ -376,10 +400,10 @@ def _turn_record(number: int, response: Any, cost_usd: float) -> Turn:
             text for b in blocks if b.type == "thinking" if (text := getattr(b, "thinking", ""))
         ),
         text="\n\n".join(b.text for b in blocks if b.type == "text" and b.text),
-        input_tokens=usage.input_tokens or 0,
-        output_tokens=usage.output_tokens or 0,
-        cache_write_tokens=usage.cache_creation_input_tokens or 0,
-        cache_read_tokens=usage.cache_read_input_tokens or 0,
+        input_tokens=getattr(usage, "input_tokens", 0) or 0,
+        output_tokens=getattr(usage, "output_tokens", 0) or 0,
+        cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
         cost_usd=cost_usd,
     )
 

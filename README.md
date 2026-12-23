@@ -194,6 +194,29 @@ uv run reg-hunt serve hunter                       # http://localhost:8003/docs
 cd dashboard && npm install && npm run dev         # http://localhost:5180
 ```
 
+## A local model
+
+The `local` method runs the same agent on a model served by [Ollama](https://ollama.com), on your
+own machine. Ollama accepts Anthropic's message format, so only the client and the request change.
+The request leaves out what only Anthropic's server supports (betas, fallbacks, prompt caching) and
+the effort setting. Local tokens cost nothing, and tool output is cut to 8,000 characters to fit a
+smaller context.
+
+```
+ollama pull gemma4:e4b
+OLLAMA_CONTEXT_LENGTH=32768 ollama serve           # the agent reads long diffs
+uv run reg-hunt predict <case-id> --method local --save-trace local-trace.json
+uv run reg-hunt eval run --method local --name local-gemma4-e4b-v1 --split dev --limit 10
+```
+
+Settings come from environment variables: `LOCAL_MODEL` (default `gemma4:e4b`), `LOCAL_MODEL_URL`
+(default `http://localhost:11434`), `LOCAL_MAX_TOOL_CHARS` (default 8000), and `LOCAL_CONTEXT_TOKENS`
+(default 32768, the same as `OLLAMA_CONTEXT_LENGTH`). When the conversation fills three quarters of
+the context, the agent is told to submit. Put the model name in the run name, so results from
+different models do not mix. `eval run` uses one worker for the local method: one local model
+answers one request at a time. Local hunts cost nothing, so the hunter's daily budget does not stop
+them.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).

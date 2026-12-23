@@ -134,6 +134,30 @@ def test_daily_budget(case: Case, fake_kernel: FakeKernel) -> None:
     assert client.get("/budget").json()["left_usd"] == 0
 
 
+class FreeScripted(Scripted):
+    """Like a local model: it costs nothing."""
+
+    free = True
+
+
+def test_free_method_runs_after_the_budget_is_used(case: Case, fake_kernel: FakeKernel) -> None:
+    paid = Scripted([], cost=0.60)
+    free = FreeScripted([], cost=0.0)
+    hunter = Hunter(
+        store=HuntStore(Path(":memory:")),
+        cases=DatasetCases([case]),
+        methods={"scripted": lambda: paid, "local": lambda: free},
+        repo=fake_kernel.path,
+        daily_budget_usd=0.50,
+        workers=0,
+    )
+    hunter.submit(case.id, "scripted")
+    hunter.run_one()  # The budget is now used up.
+    hunter.submit(case.id, "local")
+    done = hunter.run_one()
+    assert done is not None and done.status is HuntStatus.DONE
+
+
 def test_running_hunts_resume_after_restart(
     case: Case, fake_kernel: FakeKernel, tmp_path: Path
 ) -> None:
