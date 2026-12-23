@@ -9,9 +9,9 @@
     "docker:up": "docker compose up --build -d",
     "docker:logs": "docker compose logs -f",
     "docker:down": "docker compose down",
-    "k8s:up": "kubectl apply -k deploy/k8s",
+    "k8s:up": "kubectl apply -k deploy/k8s-colima",
     "k8s:status": "kubectl -n reg-hunt get pods,services,ingress",
-    "k8s:down": "kubectl delete -k deploy/k8s"
+    "k8s:down": "kubectl delete -k deploy/k8s-colima"
   },
   "devDependencies": {
     "concurrently": "^9.2.0",

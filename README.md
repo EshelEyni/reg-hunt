@@ -165,14 +165,23 @@ memory limits, and an Ingress that sends port 80 to the dashboard. The hunter ke
 copy, because its queue lives in one SQLite file. `kernel-fetch-job.yaml` clones the kernel
 history on a new server.
 
+**On a Mac, with Colima** (a small Linux VM that runs k3s):
+
 ```
-npm run k8s:up        # kubectl apply -k deploy/k8s: create or update everything
+brew install colima docker docker-compose kubectl
+colima start --cpu 4 --memory 6 --kubernetes --k3s-arg=--write-kubeconfig-mode=644 --mount "$PWD:w"
+colima ssh -- sudo sh -c "mkdir -p /srv && ln -sfn '$PWD' /srv/reg-hunt"   # after each colima start
+docker compose build  # the images; Colima's k3s sees them directly
+npm run k8s:up        # kubectl apply -k deploy/k8s-colima: create or update everything
 npm run k8s:status    # pods, services and ingress in the reg-hunt namespace
-npm run k8s:down      # kubectl delete -k deploy/k8s: remove it all
+npm run k8s:down      # remove it all
 ```
 
-These need `kubectl` pointed at a running cluster, with the `reg-hunt/app:local` and
-`reg-hunt/dashboard:local` images already loaded into it (build them with `docker compose build`).
+The app is then at http://localhost. `deploy/k8s-colima` is `deploy/k8s` plus one Service, `ollama`,
+that points to Ollama on the Mac (`host.lima.internal`), so the `local` method works from inside
+the cluster with the Mac's GPU. The hunter reads the address from `LOCAL_MODEL_URL`; no machine
+address is written in the code or the base files. On a GPU cluster, the overlay would run Ollama
+in a pod instead.
 
 **One AWS server** (`deploy/aws/deploy.sh`): installs k3s on an Ubuntu server, copies the dataset,
 builds the images on this PC and loads them onto the server, applies the Kubernetes files, and

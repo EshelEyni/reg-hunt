@@ -1,0 +1,9 @@
+# A name inside the cluster for Ollama on the Mac. host.lima.internal is how Colima's VM
+# reaches the Mac, so Ollama keeps the Mac's GPU and memory.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+spec:
+  type: ExternalName
+  externalName: host.lima.internal

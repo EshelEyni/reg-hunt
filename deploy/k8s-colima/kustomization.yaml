@@ -1,0 +1,14 @@
+# The app on a Mac, in Colima's k3s, with Ollama running on the Mac itself.
+# Apply with: kubectl apply -k deploy/k8s-colima   (or: npm run k8s:up)
+#
+# It is deploy/k8s plus one Service, "ollama", that points out of the cluster to the
+# Mac. The hunter finds Ollama through that Service (LOCAL_MODEL_URL in hunter.yaml),
+# so no address of this machine is written into the app or the base files.
+# On Docker Desktop, copy this folder and use host.docker.internal in ollama.yaml.
+# On a GPU cluster, replace ollama.yaml with a Deployment that runs Ollama in a pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reg-hunt
+resources:
+  - ../k8s
+  - ollama.yaml
