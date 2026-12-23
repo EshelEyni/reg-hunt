@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from reg_hunt.agent import ClaudeAgent
 from reg_hunt.baseline import KeywordBaseline, RecencyBaseline
+from reg_hunt.local_agent import LocalAgent
 from reg_hunt.prediction import Method
 
 
@@ -21,4 +22,6 @@ METHODS: dict[str, Callable[[], Method]] = {
     "keyword": KeywordBaseline,
     "claude": ClaudeAgent,
     "claude-rag": claude_rag,
+    # The same agent on a model served by Ollama. Its name holds the model name.
+    "local": LocalAgent.from_env,
 }
