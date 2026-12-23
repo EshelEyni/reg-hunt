@@ -14,7 +14,7 @@ spec:
       securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
       containers:
         - name: knowledge
-          image: reg-hunt/app:local
+          image: reg-hunt/knowledge:local
           imagePullPolicy: Never   # The image is loaded onto the node, not pulled.
           command: ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
           ports: [{ containerPort: 8002 }]

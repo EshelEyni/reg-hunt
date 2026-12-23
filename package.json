@@ -3,12 +3,13 @@
   "private": true,
   "description": "Scripts to run the whole app. The Python code is managed by uv, not npm.",
   "scripts": {
-    "setup": "uv sync && npm install && npm --prefix dashboard install",
-    "dev": "concurrently --kill-others --names knowledge,hunter,dashboard --prefix-colors blue,magenta,yellow \"uv run reg-hunt serve knowledge\" \"uv run reg-hunt serve hunter\" \"npm --prefix dashboard run dev -- --open\"",
+    "setup": "uv sync && npm install && npm --prefix apps/dashboard install",
+    "dev": "concurrently --kill-others --names knowledge,hunter,dashboard --prefix-colors blue,magenta,yellow \"uv run reg-hunt serve knowledge\" \"uv run reg-hunt serve hunter\" \"npm --prefix apps/dashboard run dev -- --open\"",
     "stop": "kill-port 8002 8003 5180",
-    "docker:up": "docker compose up --build -d",
-    "docker:logs": "docker compose logs -f",
-    "docker:down": "docker compose down",
+    "docker:up": "docker compose -f deploy/compose.yaml up --build -d",
+    "docker:logs": "docker compose -f deploy/compose.yaml logs -f",
+    "docker:down": "docker compose -f deploy/compose.yaml down",
+    "docker:build": "docker compose -f deploy/compose.yaml build",
     "k8s:up": "kubectl apply -k deploy/k8s-colima",
     "k8s:status": "kubectl -n reg-hunt get pods,services,ingress",
     "k8s:down": "kubectl delete -k deploy/k8s-colima"

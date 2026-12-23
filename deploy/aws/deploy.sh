@@ -27,8 +27,8 @@ tar -czf - data/dataset runs | remote \
   'sudo mkdir -p /srv/reg-hunt/data/hunter && sudo tar -xzf - -C /srv/reg-hunt && sudo chown -R 10001:10001 /srv/reg-hunt'
 
 echo "== 3. Build the images here and load them into k3s"
-docker compose build
-docker save reg-hunt/app:local reg-hunt/dashboard:local | gzip | remote 'gunzip | sudo ctr images import -'
+docker compose -f deploy/compose.yaml build
+docker save reg-hunt/hunter:local reg-hunt/knowledge:local reg-hunt/dashboard:local | gzip | remote 'gunzip | sudo ctr images import -'
 
 echo "== 4. Apply the Kubernetes files"
 tar -czf - deploy/k8s | remote \

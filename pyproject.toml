@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-reg-hunt = "reg_hunt.cli:main"
+reg-hunt = "apps.cli.main:main"
 
 [dependency-groups]
 dev = [
@@ -30,8 +30,14 @@ dev = [
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# No src folder: the apps and the shared libs sit at the repo root.
+module-root = ""
+module-name = ["apps", "libs"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["apps", "libs"]
+norecursedirs = [".*", "dashboard", "node_modules"]
 
 [tool.ruff]
 line-length = 100
@@ -42,4 +48,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["apps", "libs", "conftest.py"]
+exclude = ["apps/dashboard/"]

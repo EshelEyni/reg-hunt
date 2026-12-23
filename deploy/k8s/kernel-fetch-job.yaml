@@ -14,7 +14,7 @@ spec:
       securityContext: { runAsUser: 10001, runAsGroup: 10001 }
       containers:
         - name: fetch
-          image: reg-hunt/app:local
+          image: reg-hunt/hunter:local
           imagePullPolicy: Never
           command: ["reg-hunt", "kernel", "fetch"]
           volumeMounts:

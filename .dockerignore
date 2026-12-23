@@ -6,8 +6,8 @@ data
 runs
 logs
 node_modules
-dashboard/node_modules
-dashboard/dist
+apps/dashboard/node_modules
+apps/dashboard/dist
 **/__pycache__
 .mypy_cache
 .pytest_cache

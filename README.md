@@ -38,6 +38,25 @@ gives a ground-truth answer to score the agent against.
     deployed to AWS)
 15. Demo video and final README with results
 
+## The code
+
+```
+apps/                 what runs: three pods and the command line
+  dashboard/          pod: the React site, served by nginx
+  hunter/             pod: the hunt queue and its web API
+  knowledge/          pod: the past-bugs search and its web API
+  cli/                the reg-hunt command (not a pod)
+libs/                 shared code the apps import
+  agents/             the agent loop, the local agent, baselines, git tools, traces
+  data/               the kernel history and the bug cases
+  evals/              the scoreboard and the fixed sample
+  common/             settings, logs, calls between services
+deploy/               compose.yaml, Kubernetes files, the AWS script
+```
+
+Each pod's folder has its own `Dockerfile`. Tests sit next to their code, in each `tests/` folder.
+The folder path is the import path: `libs/agents/agent.py` is `libs.agents.agent`.
+
 ## The dataset
 
 Every mlx5 fix commit with exactly one `Fixes:` line becomes a test case:
@@ -60,7 +79,7 @@ Every mlx5 fix commit with exactly one `Fixes:` line becomes a test case:
 Fixes that landed on or after 2026-07-01 form the **test split** (96 cases). That date is after the
 model's training data, so the model cannot have seen these bugs. Older fixes form the **dev split**.
 
-The eval uses a fixed sample, [`evals/sample_v1.txt`](evals/sample_v1.txt): 200 random dev cases
+The eval uses a fixed sample, [`libs/evals/sample_v1.txt`](libs/evals/sample_v1.txt): 200 random dev cases
 and all 96 test cases. Scores are broken down by **difficulty**, which is how many mlx5 commits sit
 between the culprit and the fix: near (up to 100), mid (101 to 1,000), and far (over 1,000).
 
@@ -119,7 +138,7 @@ the same time fence as the git tools: it only returns bugs fixed before the case
 
 ## The dashboard
 
-A React and TypeScript web app (`dashboard/`). It talks to the two services through one address.
+A React and TypeScript web app (`apps/dashboard/`). It talks to the two services through one address.
 
 - **Bug cases:** the 1,929 real cases, newest first. Filter by split or by words in the report.
   Open one to read the report, start a hunt, and see the real answer.
@@ -142,11 +161,12 @@ npm run stop    # kills whatever still holds ports 8002, 8003, or 5180
 
 ## Containers and Kubernetes
 
-The same app runs in containers. There are two images:
+The same app runs in containers: one image per pod.
 
-- `reg-hunt/app` (`Dockerfile`): Python, the code, and git. Both services use it; only the start
-  command differs. It runs as a normal user, not root.
-- `reg-hunt/dashboard` (`dashboard/Dockerfile`): the built React files, served by nginx. nginx
+- `reg-hunt/hunter` (`apps/hunter/Dockerfile`) and `reg-hunt/knowledge`
+  (`apps/knowledge/Dockerfile`): Python, the code, and git. They hold the same code and differ in
+  the server they start. They run as a normal user, not root.
+- `reg-hunt/dashboard` (`apps/dashboard/Dockerfile`): the built React files, served by nginx. nginx
   also forwards `/api/knowledge` and `/api/hunter` to the services, as Vite does in development.
 
 No data or secrets go into an image. The kernel clone, the dataset, the hunts database, and the
@@ -171,7 +191,7 @@ history on a new server.
 brew install colima docker docker-compose kubectl
 colima start --cpu 4 --memory 6 --kubernetes --k3s-arg=--write-kubeconfig-mode=644 --mount "$PWD:w"
 colima ssh -- sudo sh -c "mkdir -p /srv && ln -sfn '$PWD' /srv/reg-hunt"   # after each colima start
-docker compose build  # the images; Colima's k3s sees them directly
+npm run docker:build  # the 3 images; Colima's k3s sees them directly
 npm run k8s:up        # kubectl apply -k deploy/k8s-colima: create or update everything
 npm run k8s:status    # pods, services and ingress in the reg-hunt namespace
 npm run k8s:down      # remove it all
@@ -209,7 +229,7 @@ uv run reg-hunt eval run --method claude --name claude-v1 --limit 10 --budget 1.
 uv run reg-hunt trace claude-v1 <case-id>          # every turn, tool call, and token
 uv run reg-hunt serve knowledge                    # http://localhost:8002/docs
 uv run reg-hunt serve hunter                       # http://localhost:8003/docs
-cd dashboard && npm install && npm run dev         # http://localhost:5180
+cd apps/dashboard && npm install && npm run dev    # http://localhost:5180
 ```
 
 ## A local model
