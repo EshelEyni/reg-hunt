@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from reg_hunt.agent import SUBMIT_TOOL, TOOL_DEFINITIONS, ClaudeAgent, Usage
+from reg_hunt.agent import SUBMIT_TOOL, TOOL_DEFINITIONS, Agent, Usage
 from reg_hunt.dataset import Case
 from reg_hunt.tools import GitTools
 from tests.conftest import FakeKernel
@@ -51,8 +51,8 @@ class FakeClaude:
         return self.responses.pop(0)
 
 
-def _agent(fake: FakeClaude, **settings: Any) -> ClaudeAgent:
-    return ClaudeAgent(client_factory=lambda: fake, **settings)
+def _agent(fake: FakeClaude, **settings: Any) -> Agent:
+    return Agent(client_factory=lambda: fake, **settings)
 
 
 def _submit(suspects: list[str], confidence: float = 0.8, block_id: str = "s1") -> Any:

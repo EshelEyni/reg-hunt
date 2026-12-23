@@ -222,7 +222,7 @@ class Usage:
 
 
 @dataclass
-class ClaudeAgent:
+class Agent:
     name: str = "claude-v1"
     model: str = MODEL
     effort: str = "medium"

@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from reg_hunt.agent import ClaudeAgent
+from reg_hunt.agent import Agent
 from reg_hunt.trace import Turn
 
 DEFAULT_LOCAL_MODEL = "gemma4:e4b"
@@ -51,7 +51,7 @@ def method_name(model: str) -> str:
 
 
 @dataclass
-class LocalAgent(ClaudeAgent):
+class LocalAgent(Agent):
     name: str = method_name(DEFAULT_LOCAL_MODEL)
     model: str = DEFAULT_LOCAL_MODEL
     base_url: str = DEFAULT_LOCAL_URL
