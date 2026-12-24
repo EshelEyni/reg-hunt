@@ -146,7 +146,6 @@ A React and TypeScript web app (`apps/dashboard/`). It talks to the two services
   call with its input and output, and the tokens, time, and cost of each turn.
 - **Scores:** every saved eval run, with top-1 and its 95% confidence range, and how each method
   did on the hunts started from the dashboard.
-- **Search:** search the past bugs (free).
 
 The top bar shows today's spending against the daily limit. A paid hunt needs a second click to
 confirm, so a stray click never spends money.
@@ -167,7 +166,7 @@ The same app runs in containers: one image per pod.
   (`apps/knowledge/Dockerfile`): Python, the code, and git. They hold the same code and differ in
   the server they start. They run as a normal user, not root.
 - `reg-hunt/dashboard` (`apps/dashboard/Dockerfile`): the built React files, served by nginx. nginx
-  also forwards `/api/knowledge` and `/api/hunter` to the services, as Vite does in development.
+  also forwards `/api/hunter` to the hunter service, as Vite does in development.
 
 **Where the images live.** After the checks pass on `main`, CI builds the three images for both
 amd64 and arm64 and publishes them to GitHub's registry: `ghcr.io/esheleyni/reg-hunt-hunter`,

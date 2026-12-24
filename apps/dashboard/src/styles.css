@@ -189,14 +189,6 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 0
 .tool-error { border-color: var(--miss-soft); }
 .hunt-button { display: grid; gap: 8px; }
 
-/* -- Ask -- */
-.hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.hits li { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 4px; }
-.hits li:first-child { border-top: 0; padding-top: 0; }
-.hits p { margin: 0; }
-.hit-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.hits summary { cursor: pointer; color: var(--muted); }
-
 /* -- The welcome window ------------------------------------------------------------ */
 .help { margin-left: auto; white-space: nowrap; }
 .help + .budget { margin-left: 4px; }

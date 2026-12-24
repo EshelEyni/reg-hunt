@@ -41,8 +41,6 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      knowledge:
-        condition: service_healthy
       hunter:
         condition: service_healthy
     restart: unless-stopped

@@ -116,20 +116,6 @@ export interface MethodScore {
   cost_usd: number;
 }
 
-export interface PastBug {
-  id: string;
-  date: string;
-  title: string;
-  report: string;
-  culprit_sha: string;
-  culprit_subject: string;
-}
-
-export interface SearchResponse {
-  hits: { bug: PastBug; score: number }[];
-  text: string;
-}
-
 /** An error from a service, with the message it sent back. */
 export class ApiError extends Error {
   constructor(
@@ -170,8 +156,6 @@ export const api = {
     return call<CasePage>("hunter", `/cases?${params}`);
   },
   getCase: (id: string) => call<Case>("hunter", `/cases/${encodeURIComponent(id)}`),
-
-  search: (query: string, k = 5) => call<SearchResponse>("knowledge", "/search", { query, k }),
 
   methods: () => call<string[]>("hunter", "/methods"),
   budget: () => call<Budget>("hunter", "/budget"),

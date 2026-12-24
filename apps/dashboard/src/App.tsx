@@ -5,13 +5,11 @@ import { go, money, useData, useRoute } from "./lib";
 import { CasesPage } from "./pages/CasesPage";
 import { HuntsPage } from "./pages/HuntsPage";
 import { ScoresPage } from "./pages/ScoresPage";
-import { SearchPage } from "./pages/SearchPage";
 
 const PAGES = [
   { path: "cases", label: "Bug cases" },
   { path: "hunts", label: "Hunts" },
   { path: "scores", label: "Scores" },
-  { path: "search", label: "Search" },
 ];
 
 export function App() {
@@ -60,7 +58,6 @@ export function App() {
         {page === "cases" && <CasesPage caseId={id} />}
         {page === "hunts" && <HuntsPage huntId={id ? Number(id) : undefined} />}
         {page === "scores" && <ScoresPage />}
-        {page === "search" && <SearchPage />}
         {!PAGES.some((item) => item.path === page) && (
           <p>
             No page here. <button className="link" onClick={() => go("cases")}>Go to the bug cases</button>
