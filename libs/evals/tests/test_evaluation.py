@@ -4,11 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from apps.cli.main import main
 from conftest import FakeKernel
 from libs.agents.prediction import Prediction
 from libs.agents.tools import GitTools
-from libs.data.dataset import Case, save_cases
+from libs.data.dataset import Case
 from libs.data.git import run_git
 from libs.evals.evaluation import (
     ScoredPrediction,
@@ -169,19 +168,6 @@ def test_compare() -> None:
     text = format_compare("A", a, "B", b)
     assert "Only A at rank 1: x" in text
     assert "Only B at rank 1: y" in text
-
-
-def test_cli_sample_refuses_to_overwrite(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    dataset = tmp_path / "cases.jsonl"
-    save_cases([_case("a"), _case("b", "test")], dataset)
-    out = tmp_path / "sample.txt"
-    args = ["eval", "sample", "--path", str(dataset), "--out", str(out)]
-    assert main(args) == 0
-    assert main(args) == 1
-    assert "already exists" in capsys.readouterr().out
-    assert main([*args, "--force"]) == 0
 
 
 @dataclass

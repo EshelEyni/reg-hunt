@@ -6,13 +6,12 @@ from libs.agents.agent import Agent
 from libs.agents.baselines import KeywordBaseline, RecencyBaseline
 from libs.agents.local_agent import LocalAgent
 from libs.agents.prediction import Method
+from libs.common.common import Settings
+from libs.common.knowledge_client import KnowledgeClient
 
 
 def claude_rag() -> Agent:
     """The agent plus the past-bugs search. Needs the knowledge service running."""
-    from apps.knowledge.client import KnowledgeClient
-    from libs.common.common import Settings
-
     url = Settings.from_env().knowledge_url
     return Agent(name="claude-rag-v1", knowledge=KnowledgeClient(url))
 

@@ -1,9 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
-
-from apps.cli.main import main
+from conftest import FakeKernel
 from libs.data.dataset import (
     DropReason,
     build_cases,
@@ -12,9 +10,7 @@ from libs.data.dataset import (
     report_leaks_culprit,
     save_cases,
 )
-from libs.data.git import run_git
 from libs.data.kernel import Commit
-from conftest import MLX5_FILE, MLX5_HEADER, FakeKernel, _commit
 
 
 def _make_commit(subject: str, body: str) -> Commit:
@@ -53,60 +49,6 @@ def test_report_leaks_culprit_ignores_case() -> None:
     assert not report_leaks_culprit("Something else broke it.", "net/mlx5: Add thing")
 
 
-@pytest.fixture
-def dataset_kernel(fake_kernel: FakeKernel) -> FakeKernel:
-    """The fake kernel plus one fix commit for each reason to drop a case."""
-    repo, shas = fake_kernel.path, fake_kernel.shas
-
-    # A commit on a side branch: it exists, but it is not in master's history.
-    run_git(repo, "checkout", "-q", "-b", "side")
-    shas["side"] = _commit(
-        repo, MLX5_FILE, "side\n", "net/mlx5: Side branch work\n", "2025-05-15T10:00:00+00:00"
-    )
-    run_git(repo, "checkout", "-q", "master")
-
-    shas["fix_outside"] = _commit(
-        repo,
-        MLX5_FILE,
-        "v3\n",
-        f'net/mlx5: Fix ice interaction\n\nFixes: {shas["other_driver"][:12]} ("ice: Old bug")\n',
-        "2025-06-01T10:00:00+00:00",
-    )
-    shas["fix_unknown"] = _commit(
-        repo,
-        MLX5_FILE,
-        "v4\n",
-        'net/mlx5: Fix typo sha\n\nFixes: deadbeef1234 ("net/mlx5: Does not exist")\n',
-        "2025-07-01T10:00:00+00:00",
-    )
-    shas["fix_side"] = _commit(
-        repo,
-        MLX5_FILE,
-        "v5\n",
-        f'net/mlx5: Fix side work\n\nFixes: {shas["side"][:12]} ("net/mlx5: Side branch work")\n',
-        "2025-07-15T10:00:00+00:00",
-    )
-    shas["fix_leak"] = _commit(
-        repo,
-        MLX5_HEADER,
-        "#define MLX5_MAX_PORTS 16\n",
-        "net/mlx5: Fix port limit\n\n"
-        f'Commit {shas["add_header"][:12]} ("net/mlx5: Add max ports define") set it too low.\n\n'
-        f'Fixes: {shas["add_header"][:12]} ("net/mlx5: Add max ports define")\n',
-        "2025-08-01T10:00:00+00:00",
-    )
-    shas["fix_late"] = _commit(
-        repo,
-        MLX5_HEADER,
-        "#define MLX5_MAX_PORTS 32\n",
-        "net/mlx5: Fix port count on big systems\n\n"
-        "Large systems report the wrong number of ports.\n\n"
-        f'Fixes: {shas["add_header"][:12]} ("net/mlx5: Add max ports define")\n',
-        "2026-08-01T10:00:00+00:00",
-    )
-    return fake_kernel
-
-
 def test_build_cases_funnel(dataset_kernel: FakeKernel) -> None:
     result = build_cases(dataset_kernel.path)
     assert result.candidates == 7
@@ -142,19 +84,3 @@ def test_save_and_load_round_trip(dataset_kernel: FakeKernel, tmp_path: Path) ->
     path = tmp_path / "cases.jsonl"
     save_cases(cases, path)
     assert load_cases(path) == cases
-
-
-def test_cli_build_and_show(
-    dataset_kernel: FakeKernel, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = tmp_path / "cases.jsonl"
-    repo = str(dataset_kernel.path)
-    assert main(["dataset", "build", "--repo", repo, "--path", str(path)]) == 0
-    out = capsys.readouterr().out
-    assert "Fix commits found:  7" in out
-    assert "dev 1, test 1" in out
-
-    assert main(["dataset", "show", "--path", str(path), "--split", "test"]) == 0
-    out = capsys.readouterr().out
-    assert "Large systems report the wrong number of ports." in out
-    assert "ANSWER:" in out

@@ -18,8 +18,8 @@ wheels/
 .env
 
 # Local data: kernel clone, generated datasets, agent runs
-data/
-runs/
+/data/
+/runs/
 
 # Editor settings
 .idea/

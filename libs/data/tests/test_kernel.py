@@ -1,8 +1,6 @@
 from pathlib import Path
 
-import pytest
-
-from apps.cli.main import main
+from conftest import MLX5_FILE, MLX5_HEADER, OTHER_FILE, FakeKernel
 from libs.data.kernel import (
     FixesRef,
     fetch_kernel,
@@ -10,7 +8,6 @@ from libs.data.kernel import (
     iter_commits,
     parse_fixes,
 )
-from conftest import MLX5_FILE, MLX5_HEADER, OTHER_FILE, FakeKernel
 
 
 class TestParseFixes:
@@ -78,18 +75,3 @@ def test_fetch_kernel_twice_is_safe(fake_kernel: FakeKernel, tmp_path: Path) -> 
     fetch_kernel(dest, url=fake_kernel.path.as_uri())
     fetch_kernel(dest, url=fake_kernel.path.as_uri())
     assert (dest / MLX5_FILE).exists()
-
-
-def test_cli_stats(fake_kernel: FakeKernel, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["kernel", "stats", "--repo", str(fake_kernel.path)]) == 0
-    out = capsys.readouterr().out
-    assert "Commits:            4" in out
-    assert "Commits with Fixes: 2 (50.0%)" in out
-    assert "net/mlx5e: Fix RX ring overflow" in out
-
-
-def test_cli_stats_without_a_clone(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    missing = tmp_path / "no-such-repo"
-    missing.mkdir()
-    assert main(["kernel", "stats", "--repo", str(missing)]) == 1
-    assert "Run `reg-hunt kernel fetch` first." in capsys.readouterr().out

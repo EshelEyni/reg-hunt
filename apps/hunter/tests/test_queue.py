@@ -1,7 +1,6 @@
 """Tests for the hunter service, and for calls between services."""
 
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -265,21 +264,3 @@ def test_agent_without_search_has_no_search_tool(
     fake = FakeClaude([_response(_submit([]))])
     _agent(fake).predict(case, tools)
     assert "search_past_bugs" not in [tool["name"] for tool in fake.requests[0]["tools"]]
-
-
-def test_knowledge_client_sends_the_time_fence(
-    agent_case: tuple[Case, GitTools, FakeKernel], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from apps.knowledge import client as knowledge_client
-
-    case = agent_case[0]
-    sent: dict[str, Any] = {}
-
-    def fake_call(method: str, url: str, **kwargs: Any) -> Any:
-        sent.update(kwargs["json_body"], url=url)
-        return {"text": "hits"}
-
-    monkeypatch.setattr(knowledge_client, "call_service", fake_call)
-    assert knowledge_client.KnowledgeClient("http://k/")("rx", case) == "hits"
-    assert sent["url"] == "http://k/search"
-    assert sent["before"] == case.fix_date.isoformat() and sent["exclude"] == [case.id]

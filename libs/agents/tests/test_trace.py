@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from apps.cli.main import main
 from conftest import FakeKernel
 from libs.agents.tests.test_agent import (
     FakeClaude,
@@ -106,20 +105,6 @@ def test_format_trace_cuts_long_outputs() -> None:
     assert "... (25 more lines)" in text
     assert "You are a regression hunter." not in text
     assert "Total: 1 turns, 1 tool calls, $0.0100" in text
-
-
-def test_cli_shows_a_saved_trace(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run_dir = tmp_path / "claude-v1"
-    path = trace_path(run_dir, "abc123")
-    path.parent.mkdir(parents=True)
-    path.write_text(_small_trace().model_dump_json(), encoding="utf-8")
-
-    assert main(["trace", "claude-v1", "abc123", "--runs-dir", str(tmp_path), "--prompt"]) == 0
-    out = capsys.readouterr().out
-    assert "Case abc123" in out and "You are a regression hunter." in out
-
-    assert main(["trace", "claude-v1", "missing", "--runs-dir", str(tmp_path)]) == 1
-    assert "No trace at" in capsys.readouterr().out
 
 
 def test_hidden_thinking_leaves_no_blank_text(

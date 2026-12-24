@@ -1,14 +1,10 @@
 from datetime import UTC, datetime
-from pathlib import Path
 
-import pytest
-
-from apps.cli.main import main
 from conftest import FakeKernel
 from libs.agents.baselines import KeywordBaseline, RecencyBaseline, extract_identifiers
 from libs.agents.prediction import answer_rank, parse_log
 from libs.agents.tools import GitTools
-from libs.data.dataset import Case, save_cases
+from libs.data.dataset import Case
 from libs.data.git import run_git
 
 
@@ -93,16 +89,3 @@ def test_keyword_baseline_without_names_falls_back_to_recency(fake_kernel: FakeK
     prediction = KeywordBaseline().predict(case, GitTools(fake_kernel.path, case.base_sha))
     assert answer_rank(prediction.suspects, fake_kernel.shas["add_header"]) == 1
     assert prediction.reasoning == "No code names found in the report."
-
-
-def test_cli_predict(
-    fake_kernel: FakeKernel, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    case = _case(fake_kernel, "Overflow when rx_ring_size is large.")
-    path = tmp_path / "cases.jsonl"
-    save_cases([case], path)
-    args = ["predict", case.id, "--repo", str(fake_kernel.path), "--path", str(path)]
-    assert main(args) == 0
-    out = capsys.readouterr().out
-    assert "<-- the culprit" in out
-    assert ": rank 1" in out

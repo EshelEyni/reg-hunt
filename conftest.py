@@ -119,3 +119,57 @@ def agent_case(fake_kernel: FakeKernel) -> tuple[Case, GitTools, FakeKernel]:
     base = run_git(fake_kernel.path, "rev-parse", f"{shas['fix_rx']}^").strip()
     case = _case(shas["fix_rx"][:12], base_sha=base, culprit_sha=shas["add_rx"])
     return case, GitTools(fake_kernel.path, base), fake_kernel
+
+
+@pytest.fixture
+def dataset_kernel(fake_kernel: FakeKernel) -> FakeKernel:
+    """The fake kernel plus one fix commit for each reason to drop a case."""
+    repo, shas = fake_kernel.path, fake_kernel.shas
+
+    # A commit on a side branch: it exists, but it is not in master's history.
+    run_git(repo, "checkout", "-q", "-b", "side")
+    shas["side"] = _commit(
+        repo, MLX5_FILE, "side\n", "net/mlx5: Side branch work\n", "2025-05-15T10:00:00+00:00"
+    )
+    run_git(repo, "checkout", "-q", "master")
+
+    shas["fix_outside"] = _commit(
+        repo,
+        MLX5_FILE,
+        "v3\n",
+        f'net/mlx5: Fix ice interaction\n\nFixes: {shas["other_driver"][:12]} ("ice: Old bug")\n',
+        "2025-06-01T10:00:00+00:00",
+    )
+    shas["fix_unknown"] = _commit(
+        repo,
+        MLX5_FILE,
+        "v4\n",
+        'net/mlx5: Fix typo sha\n\nFixes: deadbeef1234 ("net/mlx5: Does not exist")\n',
+        "2025-07-01T10:00:00+00:00",
+    )
+    shas["fix_side"] = _commit(
+        repo,
+        MLX5_FILE,
+        "v5\n",
+        f'net/mlx5: Fix side work\n\nFixes: {shas["side"][:12]} ("net/mlx5: Side branch work")\n',
+        "2025-07-15T10:00:00+00:00",
+    )
+    shas["fix_leak"] = _commit(
+        repo,
+        MLX5_HEADER,
+        "#define MLX5_MAX_PORTS 16\n",
+        "net/mlx5: Fix port limit\n\n"
+        f'Commit {shas["add_header"][:12]} ("net/mlx5: Add max ports define") set it too low.\n\n'
+        f'Fixes: {shas["add_header"][:12]} ("net/mlx5: Add max ports define")\n',
+        "2025-08-01T10:00:00+00:00",
+    )
+    shas["fix_late"] = _commit(
+        repo,
+        MLX5_HEADER,
+        "#define MLX5_MAX_PORTS 32\n",
+        "net/mlx5: Fix port count on big systems\n\n"
+        "Large systems report the wrong number of ports.\n\n"
+        f'Fixes: {shas["add_header"][:12]} ("net/mlx5: Add max ports define")\n',
+        "2026-08-01T10:00:00+00:00",
+    )
+    return fake_kernel
