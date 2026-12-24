@@ -4,7 +4,6 @@ kind: Kustomization
 namespace: reg-hunt
 resources:
   - namespace.yaml
-  - knowledge.yaml
   - hunter.yaml
   - dashboard.yaml
   - ingress.yaml

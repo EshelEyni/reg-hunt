@@ -41,10 +41,9 @@ gives a ground-truth answer to score the agent against.
 ## The code
 
 ```
-apps/                 what runs: three pods and the command line
+apps/                 what runs: two pods and the command line
   dashboard/          pod: the React site, served by nginx
   hunter/             pod: the hunt queue and its web API
-  knowledge/          pod: the past-bugs search over HTTP (optional)
   cli/                the reg-hunt command (not a pod)
 libs/                 shared code the apps import
   agents/             the agent loop, the local agent, baselines, git tools, traces
@@ -108,12 +107,11 @@ before the model's training cutoff, so the model may remember some of these fixe
 
 ## The services
 
-The app runs as two small HTTP services (FastAPI). Each one can run on its own, in Docker, or in
-Kubernetes. Settings come from environment variables.
+The app runs one HTTP service (FastAPI), the hunter, behind the dashboard. It can run on its own,
+in Docker, or in Kubernetes. Settings come from environment variables.
 
 | Service | Port | What it does |
 |---|---|---|
-| knowledge | 8002 | Search over 1,929 past mlx5 bugs, over HTTP. Optional: nothing calls it now. |
 | hunter | 8003 | Serves the 1,929 real cases, and runs a method on them in a job queue that grades the answers. |
 
 **RAG: search over past bugs.** `libs/knowledge/search.py` ranks past fixes with BM25, a classic
@@ -125,8 +123,6 @@ starting point.
 
 **Reliability.**
 
-- Calls between services retry on network errors and server errors, with growing waits. A 4xx error
-  is not retried, because the request itself is wrong.
 - The Claude API client retries rate limits and server errors.
 - If the past-bugs search fails, the agent gets an error message for that tool and goes on
   without it.
@@ -141,7 +137,7 @@ starting point.
 
 ## The dashboard
 
-A React and TypeScript web app (`apps/dashboard/`). It talks to the two services through one address.
+A React and TypeScript web app (`apps/dashboard/`). It talks to the hunter service.
 
 - **Bug cases:** the 1,929 real cases, newest first. Filter by split or by words in the report.
   Open one to read the report, start a hunt, and see the real answer.
@@ -153,27 +149,26 @@ A React and TypeScript web app (`apps/dashboard/`). It talks to the two services
 The top bar shows today's spending against the daily limit. A paid hunt needs a second click to
 confirm, so a stray click never spends money.
 
-To start both services and the dashboard at once, run this from the repo root:
+To start the hunter and the dashboard at once, run this from the repo root:
 
 ```
 npm run setup   # once: installs the Python and npm packages
 npm run dev     # starts everything and opens http://localhost:5180; Ctrl+C stops it all
-npm run stop    # kills whatever still holds ports 8002, 8003, or 5180
+npm run stop    # kills whatever still holds ports 8003 or 5180
 ```
 
 ## Containers and Kubernetes
 
 The same app runs in containers: one image per pod.
 
-- `reg-hunt/hunter` (`apps/hunter/Dockerfile`) and `reg-hunt/knowledge`
-  (`apps/knowledge/Dockerfile`): Python, the code, and git. They hold the same code and differ in
-  the server they start. They run as a normal user, not root.
+- `reg-hunt/hunter` (`apps/hunter/Dockerfile`): Python, the code, and git. It runs as a normal
+  user, not root.
 - `reg-hunt/dashboard` (`apps/dashboard/Dockerfile`): the built React files, served by nginx. nginx
   also forwards `/api/hunter` to the hunter service, as Vite does in development.
 
-**Where the images live.** After the checks pass on `main`, CI builds the three images for both
-amd64 and arm64 and publishes them to GitHub's registry: `ghcr.io/esheleyni/reg-hunt-hunter`,
-`-knowledge` and `-dashboard`, each tagged `latest` and with the commit id. A server pulls them from
+**Where the images live.** After the checks pass on `main`, CI builds the two images for both
+amd64 and arm64 and publishes them to GitHub's registry: `ghcr.io/esheleyni/reg-hunt-hunter` and
+`-dashboard`, each tagged `latest` and with the commit id. A server pulls them from
 there. On a Mac, `npm run docker:build` builds local copies instead (`reg-hunt/<app>:local`), and
 the Colima overlay uses those.
 
@@ -184,7 +179,7 @@ eval runs are mounted from outside. The API key comes from `.env` or a Kubernete
 
 ```
 npm run docker:up     # builds and starts everything: http://localhost:8080
-npm run docker:logs   # follow the JSON logs of all three containers
+npm run docker:logs   # follow the JSON logs of both containers
 npm run docker:down   # stops it
 ```
 

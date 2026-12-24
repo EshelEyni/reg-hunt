@@ -15,7 +15,6 @@ resources:
   - ollama.yaml
 images:
   - { name: ghcr.io/esheleyni/reg-hunt-hunter, newName: reg-hunt/hunter, newTag: local }
-  - { name: ghcr.io/esheleyni/reg-hunt-knowledge, newName: reg-hunt/knowledge, newTag: local }
   - { name: ghcr.io/esheleyni/reg-hunt-dashboard, newName: reg-hunt/dashboard, newTag: local }
 patches:
   # Local images are never pulled: Colima's k3s already has them.

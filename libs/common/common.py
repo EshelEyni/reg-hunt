@@ -1,4 +1,4 @@
-"""Code every service shares: settings, logs, request ids, and HTTP calls with retries."""
+"""Code the services share: settings, logs, and request ids."""
 
 import json
 import logging
@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
 from fastapi import FastAPI, Request, Response
 
 from libs.data.dataset import DEFAULT_DATASET_PATH
@@ -102,47 +101,3 @@ def add_request_logging(app: FastAPI, logger: logging.Logger) -> None:
             }
             logger.info("request", extra={"fields": {**fields, "request_id": rid}})
         return response
-
-
-# -- Calling another service ---------------------------------------------------------
-
-
-class ServiceError(RuntimeError):
-    """Another service failed or could not be reached, even after retries."""
-
-
-def call_service(
-    method: str,
-    url: str,
-    *,
-    json_body: Any = None,
-    params: dict[str, Any] | None = None,
-    attempts: int = 3,
-    timeout: float = 10.0,
-    backoff: float = 0.5,
-    transport: httpx.BaseTransport | None = None,
-) -> Any:
-    """Call another service and return its JSON. Retries on network errors and 5xx.
-
-    A 4xx answer is not retried: the request itself is wrong, so trying again will not
-    help. Waits grow each time (0.5 s, 1 s, 2 s...), so a struggling service gets room
-    to recover instead of more load.
-    """
-    headers = {"X-Request-ID": request_id.get()} if request_id.get() != "-" else {}
-    last_error = ""
-    for attempt in range(1, attempts + 1):
-        try:
-            with httpx.Client(timeout=timeout, transport=transport) as client:
-                response = client.request(
-                    method, url, json=json_body, params=params, headers=headers
-                )
-            if response.status_code < 500:
-                if response.status_code >= 400:
-                    raise ServiceError(f"{method} {url} -> {response.status_code}: {response.text}")
-                return response.json()
-            last_error = f"{response.status_code}: {response.text[:200]}"
-        except httpx.HTTPError as error:
-            last_error = f"{type(error).__name__}: {error}"
-        if attempt < attempts:
-            time.sleep(backoff * 2 ** (attempt - 1))
-    raise ServiceError(f"{method} {url} failed after {attempts} attempts. Last error: {last_error}")

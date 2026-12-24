@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,40 +11,9 @@ from conftest import FakeKernel
 from libs.agents.prediction import Prediction
 from libs.agents.tests.test_agent import FakeClaude, _agent, _response, _submit, _tool
 from libs.agents.tools import GitTools
-from libs.common.common import ServiceError, call_service
 from libs.data.dataset import Case
 
 # -- Calls between services ----------------------------------------------------------
-
-
-def _transport(statuses: list[int]) -> tuple[httpx.MockTransport, list[int]]:
-    seen: list[int] = []
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        status = statuses[len(seen)]
-        seen.append(status)
-        return httpx.Response(status, json={"ok": status == 200})
-
-    return httpx.MockTransport(handle), seen
-
-
-def test_call_service_retries_server_errors() -> None:
-    transport, seen = _transport([503, 500, 200])
-    assert call_service("GET", "http://x/y", transport=transport, backoff=0) == {"ok": True}
-    assert seen == [503, 500, 200]
-
-
-def test_call_service_gives_up() -> None:
-    transport, seen = _transport([503, 503])
-    with pytest.raises(ServiceError, match="after 2 attempts"):
-        call_service("GET", "http://x/y", attempts=2, transport=transport, backoff=0)
-
-
-def test_call_service_does_not_retry_client_errors() -> None:
-    transport, seen = _transport([404, 200])
-    with pytest.raises(ServiceError, match="404"):
-        call_service("GET", "http://x/y", transport=transport, backoff=0)
-    assert seen == [404]
 
 
 # -- The hunter ----------------------------------------------------------------------
@@ -247,7 +215,7 @@ def test_agent_goes_on_when_search_is_down(agent_case: tuple[Case, GitTools, Fak
     case, tools, _ = agent_case
 
     def broken(query: str, for_case: Case) -> str:
-        raise ServiceError("knowledge service down")
+        raise RuntimeError("search is down")
 
     fake = FakeClaude(
         [_response(_tool("search_past_bugs", {"query": "rx"}, "a")), _response(_submit([]))]

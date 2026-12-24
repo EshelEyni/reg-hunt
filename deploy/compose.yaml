@@ -1,4 +1,4 @@
-# The 3 pods in containers, without Kubernetes: npm run docker:up, then open http://localhost:8080
+# The 2 pods in containers, without Kubernetes: npm run docker:up, then open http://localhost:8080
 name: reg-hunt
 
 # Paths are relative to this file, so ".." is the repo root.
@@ -9,15 +9,6 @@ x-python: &python
   restart: unless-stopped
 
 services:
-  knowledge:
-    <<: *python
-    build: { context: .., dockerfile: apps/knowledge/Dockerfile }
-    image: reg-hunt/knowledge:local
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/healthz')"]
-      interval: 10s
-      start_period: 20s
-
   hunter:
     <<: *python
     build: { context: .., dockerfile: apps/hunter/Dockerfile }
