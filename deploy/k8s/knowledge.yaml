@@ -16,7 +16,7 @@ spec:
         - name: knowledge
           image: ghcr.io/esheleyni/reg-hunt-knowledge:latest
           imagePullPolicy: Always   # :latest moves, so check the registry on each start.
-          command: ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
+          command: ["uvicorn", "apps.knowledge.api:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8002", "--log-level", "warning"]
           ports: [{ containerPort: 8002 }]
           readinessProbe:
             httpGet: { path: /healthz, port: 8002 }

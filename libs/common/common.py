@@ -24,7 +24,6 @@ request_id: ContextVar[str] = ContextVar("request_id", default="-")
 class Settings:
     repo: Path = DEFAULT_KERNEL_DIR
     dataset: Path = DEFAULT_DATASET_PATH
-    knowledge_url: str = "http://localhost:8002"
     hunter_db: Path = Path("data/hunter/hunts.db")
     runs_dir: Path = Path("runs")
     daily_budget_usd: float = 1.00
@@ -37,7 +36,6 @@ class Settings:
         return cls(
             repo=Path(env.get("REG_HUNT_REPO", default.repo)),
             dataset=Path(env.get("REG_HUNT_DATASET", default.dataset)),
-            knowledge_url=env.get("KNOWLEDGE_URL", default.knowledge_url),
             hunter_db=Path(env.get("HUNTER_DB", default.hunter_db)),
             runs_dir=Path(env.get("RUNS_DIR", default.runs_dir)),
             daily_budget_usd=float(env.get("HUNT_DAILY_BUDGET_USD", default.daily_budget_usd)),

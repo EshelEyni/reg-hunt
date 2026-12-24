@@ -1,6 +1,6 @@
 """The hunter service: serve the real bug cases, and run the agent on them, over HTTP.
 
-Run: uv run reg-hunt serve hunter
+Run: npm run hunter
 """
 
 from collections.abc import AsyncIterator

@@ -142,7 +142,7 @@ async function call<T>(service: string, path: string, body?: unknown): Promise<T
       // The body was not JSON. Keep the status text.
     }
     if (response.status === 502 || response.status === 504 || response.status === 500) {
-      message = `The ${service} service is not answering. Start it with: uv run reg-hunt serve ${service}`;
+      message = `The ${service} service is not answering. Start it with: npm run ${service}`;
     }
     throw new ApiError(response.status, message);
   }

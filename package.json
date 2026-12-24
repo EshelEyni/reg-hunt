@@ -4,7 +4,9 @@
   "description": "Scripts to run the whole app. The Python code is managed by uv, not npm.",
   "scripts": {
     "setup": "uv sync && npm install && npm --prefix apps/dashboard install",
-    "dev": "concurrently --kill-others --names knowledge,hunter,dashboard --prefix-colors blue,magenta,yellow \"uv run reg-hunt serve knowledge\" \"uv run reg-hunt serve hunter\" \"npm --prefix apps/dashboard run dev -- --open\"",
+    "dev": "concurrently --kill-others --names hunter,dashboard --prefix-colors magenta,yellow \"npm run hunter\" \"npm --prefix apps/dashboard run dev -- --open\"",
+    "hunter": "uv run uvicorn apps.hunter.api:app_from_env --factory --port 8003 --log-level warning",
+    "knowledge": "uv run uvicorn apps.knowledge.api:app_from_env --factory --port 8002 --log-level warning",
     "stop": "kill-port 8002 8003 5180",
     "docker:up": "docker compose -f deploy/compose.yaml up --build -d",
     "docker:logs": "docker compose -f deploy/compose.yaml logs -f",

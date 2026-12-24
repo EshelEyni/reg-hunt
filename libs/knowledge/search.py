@@ -17,10 +17,12 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from datetime import datetime
+from functools import cache
+from pathlib import Path
 
 from pydantic import BaseModel
 
-from libs.data.dataset import Case
+from libs.data.dataset import Case, load_cases
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
 
@@ -137,3 +139,22 @@ def format_hits(hits: Sequence[Hit], report_chars: int = 400) -> str:
             f"Report: {report}"
         )
     return "\n\n".join(blocks)
+
+
+class PastBugsSearch:
+    """The past-bugs search for the agent, run in this process from the cases file."""
+
+    def __init__(self, dataset: Path, k: int = 5) -> None:
+        self.dataset = dataset
+        self.k = k
+
+    def __call__(self, query: str, case: Case) -> str:
+        """Past bugs like the query, fixed before the case's starting point, as text."""
+        hits = _index(self.dataset).search(query, self.k, before=case.fix_date, exclude=[case.id])
+        return format_hits(hits)
+
+
+@cache
+def _index(dataset: Path) -> BugIndex:
+    """Build the index once per cases file. Every hunt and eval case then reuses it."""
+    return BugIndex(past_bugs(load_cases(dataset)))

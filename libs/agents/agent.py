@@ -409,7 +409,7 @@ def _turn_record(number: int, response: Any, cost_usd: float) -> Turn:
 
 
 def _search(knowledge: Knowledge, arguments: Any, case: Case) -> tuple[str, bool]:
-    """Run the past-bugs search. If the service is down, the agent goes on without it."""
+    """Run the past-bugs search. If it fails, the agent goes on without it."""
     query = arguments.get("query") if isinstance(arguments, dict) else None
     if not isinstance(query, str) or not query.strip():
         return "search_past_bugs needs a non-empty query.", True

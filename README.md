@@ -44,12 +44,13 @@ gives a ground-truth answer to score the agent against.
 apps/                 what runs: three pods and the command line
   dashboard/          pod: the React site, served by nginx
   hunter/             pod: the hunt queue and its web API
-  knowledge/          pod: the past-bugs search and its web API
+  knowledge/          pod: the past-bugs search over HTTP (optional)
   cli/                the reg-hunt command (not a pod)
 libs/                 shared code the apps import
   agents/             the agent loop, the local agent, baselines, git tools, traces
   data/               the kernel history and the bug cases
   evals/              the scoreboard and the fixed sample
+  knowledge/          the past-bugs search (BM25) the claude-rag agent uses
   common/             settings, logs, calls between services
 deploy/               compose.yaml, Kubernetes files, the AWS script
 ```
@@ -112,20 +113,22 @@ Kubernetes. Settings come from environment variables.
 
 | Service | Port | What it does |
 |---|---|---|
-| knowledge | 8002 | Search over 1,929 past mlx5 bugs, for the agent (RAG). |
+| knowledge | 8002 | Search over 1,929 past mlx5 bugs, over HTTP. Optional: nothing calls it now. |
 | hunter | 8003 | Serves the 1,929 real cases, and runs a method on them in a job queue that grades the answers. |
 
-**RAG: search over past bugs.** The knowledge service ranks past fixes with BM25, a classic
-keyword-ranking formula. It needs no model and no API calls, so it is free and runs on a small
-server. The `claude-rag` method gives the agent one more tool, `search_past_bugs`. The search has
-the same time fence as the git tools: it only returns bugs fixed before the case's starting point.
+**RAG: search over past bugs.** `libs/knowledge/search.py` ranks past fixes with BM25, a classic
+keyword-ranking formula. It needs no model and no API calls, so it is free and fast. The
+`claude-rag` method gives the agent one more tool, `search_past_bugs`, which reads the cases file
+in the same process: no service has to be running, so the command line works on its own. The
+search has the same time fence as the git tools: it only returns bugs fixed before the case's
+starting point.
 
 **Reliability.**
 
 - Calls between services retry on network errors and server errors, with growing waits. A 4xx error
   is not retried, because the request itself is wrong.
 - The Claude API client retries rate limits and server errors.
-- If the knowledge service is down, the agent gets an error message for that tool and goes on
+- If the past-bugs search fails, the agent gets an error message for that tool and goes on
   without it.
 - Hunts live in SQLite, so they survive a restart. A hunt that was running when the service stopped
   goes back to the queue.
@@ -232,8 +235,7 @@ uv run reg-hunt eval compare keyword-v1 recency-v1
 uv run reg-hunt predict <case-id> --method keyword # one case, step by step
 uv run reg-hunt eval run --method claude --name claude-v1 --limit 10 --budget 1.50
 uv run reg-hunt trace claude-v1 <case-id>          # every turn, tool call, and token
-uv run reg-hunt serve knowledge                    # http://localhost:8002/docs
-uv run reg-hunt serve hunter                       # http://localhost:8003/docs
+npm run hunter                                     # http://localhost:8003/docs
 cd apps/dashboard && npm install && npm run dev    # http://localhost:5180
 ```
 

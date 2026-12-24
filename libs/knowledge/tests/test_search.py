@@ -1,11 +1,11 @@
-"""Tests for the past-bugs search (BM25) and the knowledge service."""
+"""Tests for the past-bugs search (BM25)."""
 
 from datetime import UTC, datetime
+from pathlib import Path
 
-from fastapi.testclient import TestClient
-
-from apps.knowledge.api import create_app
-from apps.knowledge.search import BugIndex, PastBug, format_hits, tokenize
+from libs.data.dataset import save_cases
+from libs.evals.tests.test_evaluation import _case
+from libs.knowledge.search import BugIndex, PastBug, PastBugsSearch, format_hits, tokenize
 
 
 def _bug(bug_id: str, title: str, report: str, day: int) -> PastBug:
@@ -60,13 +60,17 @@ def test_format_hits() -> None:
     assert format_hits([]) == "No similar past bugs found."
 
 
-def test_knowledge_service() -> None:
-    client = TestClient(create_app(BugIndex(BUGS)))
-    assert client.get("/healthz").json() == {"ok": True, "bugs": 4}
-    response = client.post("/search", json={"query": "eswitch leak", "k": 1})
-    assert response.status_code == 200
-    body = response.json()
-    assert [hit["bug"]["id"] for hit in body["hits"]] == ["bbbbb"]
-    assert "Fix eswitch leak" in body["text"]
-    assert response.headers["X-Request-ID"]
-    assert client.post("/search", json={"query": ""}).status_code == 422
+def test_past_bugs_search_reads_the_cases_file(tmp_path: Path) -> None:
+    old = _case("old0000000aa", bug_report="eswitch leak on unload").model_copy(
+        update={"fix_date": datetime(2024, 1, 1, tzinfo=UTC)}
+    )
+    new = _case("new0000000bb", bug_report="eswitch leak on reload").model_copy(
+        update={"fix_date": datetime(2025, 1, 1, tzinfo=UTC)}
+    )
+    path = tmp_path / "cases.jsonl"
+    save_cases([old, new], path)
+    search = PastBugsSearch(path)
+    # The time fence: hunting "new", the agent sees "old", fixed earlier.
+    assert "eswitch leak on unload" in search("eswitch leak", new)
+    # Hunting "old", it sees neither: "new" came later, and "old" is the case itself.
+    assert search("eswitch leak", old) == "No similar past bugs found."

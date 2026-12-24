@@ -17,10 +17,9 @@ spec:
         - name: hunter
           image: ghcr.io/esheleyni/reg-hunt-hunter:latest
           imagePullPolicy: Always   # :latest moves, so check the registry on each start.
-          command: ["reg-hunt", "serve", "hunter", "--host", "0.0.0.0"]
+          command: ["uvicorn", "apps.hunter.api:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8003", "--log-level", "warning"]
           ports: [{ containerPort: 8003 }]
           env:
-            - { name: KNOWLEDGE_URL, value: "http://knowledge:8002" }
             # For the local method. "ollama" is a Service name: an overlay says where Ollama
             # really runs (see deploy/k8s-colima). Without one, local hunts fail and the rest works.
             # The full name, because Ollama refuses a short Host like "ollama" (it answers 403)

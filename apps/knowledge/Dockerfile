@@ -32,4 +32,4 @@ USER app
 # The data (kernel clone, dataset, hunts) and the eval runs are mounted at
 # /app/data and /app/runs. Nothing private is baked into the image.
 EXPOSE 8002
-CMD ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
+CMD ["uvicorn", "apps.knowledge.api:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8002", "--log-level", "warning"]

@@ -1,6 +1,6 @@
 """The knowledge service: search over past bugs (RAG).
 
-Run: uv run reg-hunt serve knowledge
+Run: npm run knowledge
 """
 
 from datetime import datetime
@@ -8,9 +8,9 @@ from datetime import datetime
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from apps.knowledge.search import BugIndex, Hit, format_hits, past_bugs
 from libs.common.common import Settings, add_request_logging, get_logger
 from libs.data.dataset import load_cases
+from libs.knowledge.search import BugIndex, Hit, format_hits, past_bugs
 
 log = get_logger("knowledge")
 

@@ -7,13 +7,12 @@ from libs.agents.baselines import KeywordBaseline, RecencyBaseline
 from libs.agents.local_agent import LocalAgent
 from libs.agents.prediction import Method
 from libs.common.common import Settings
-from libs.common.knowledge_client import KnowledgeClient
+from libs.knowledge.search import PastBugsSearch
 
 
 def claude_rag() -> Agent:
-    """The agent plus the past-bugs search. Needs the knowledge service running."""
-    url = Settings.from_env().knowledge_url
-    return Agent(name="claude-rag-v1", knowledge=KnowledgeClient(url))
+    """The agent plus the past-bugs search, read straight from the cases file."""
+    return Agent(name="claude-rag-v1", knowledge=PastBugsSearch(Settings.from_env().dataset))
 
 
 METHODS: dict[str, Callable[[], Method]] = {
