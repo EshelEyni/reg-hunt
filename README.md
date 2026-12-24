@@ -169,6 +169,12 @@ The same app runs in containers: one image per pod.
 - `reg-hunt/dashboard` (`apps/dashboard/Dockerfile`): the built React files, served by nginx. nginx
   also forwards `/api/knowledge` and `/api/hunter` to the services, as Vite does in development.
 
+**Where the images live.** After the checks pass on `main`, CI builds the three images for both
+amd64 and arm64 and publishes them to GitHub's registry: `ghcr.io/esheleyni/reg-hunt-hunter`,
+`-knowledge` and `-dashboard`, each tagged `latest` and with the commit id. A server pulls them from
+there. On a Mac, `npm run docker:build` builds local copies instead (`reg-hunt/<app>:local`), and
+the Colima overlay uses those.
+
 No data or secrets go into an image. The kernel clone, the dataset, the hunts database, and the
 eval runs are mounted from outside. The API key comes from `.env` or a Kubernetes secret.
 
@@ -204,15 +210,15 @@ address is written in the code or the base files. On a GPU cluster, the overlay 
 in a pod instead.
 
 **One AWS server** (`deploy/aws/deploy.sh`): installs k3s on an Ubuntu server, copies the dataset,
-builds the images on this PC and loads them onto the server, applies the Kubernetes files, and
-clones the kernel there. Running it again updates the app.
+applies the Kubernetes files, and clones the kernel there. The server pulls the images from
+ghcr.io, so push to `main` and let CI finish first. Running it again updates the app.
 
 ```
 deploy/aws/deploy.sh ubuntu@<server-ip> path/to/key.pem
 SEND_API_KEY=1 deploy/aws/deploy.sh ubuntu@<server-ip> path/to/key.pem   # also allow paid hunts
 ```
 
-The server needs an x86_64 CPU, 4 GB of RAM (for example t3.medium), a 30 GB disk, and ports 22
+The server needs an x86_64 or arm64 CPU, 4 GB of RAM (for example t3.medium), a 30 GB disk, and ports 22
 and 80 open to your own IP only. Keep port 80 closed to the world if you send the API key: anyone
 who can open the page can start paid hunts, up to the daily budget.
 

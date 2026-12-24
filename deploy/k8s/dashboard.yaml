@@ -13,8 +13,8 @@ spec:
     spec:
       containers:
         - name: dashboard
-          image: reg-hunt/dashboard:local
-          imagePullPolicy: Never
+          image: ghcr.io/esheleyni/reg-hunt-dashboard:latest
+          imagePullPolicy: Always   # :latest moves, so check the registry on each start.
           ports: [{ containerPort: 80 }]
           readinessProbe:
             httpGet: { path: /healthz, port: 80 }

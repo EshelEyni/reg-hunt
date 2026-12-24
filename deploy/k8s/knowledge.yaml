@@ -14,8 +14,8 @@ spec:
       securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
       containers:
         - name: knowledge
-          image: reg-hunt/knowledge:local
-          imagePullPolicy: Never   # The image is loaded onto the node, not pulled.
+          image: ghcr.io/esheleyni/reg-hunt-knowledge:latest
+          imagePullPolicy: Always   # :latest moves, so check the registry on each start.
           command: ["reg-hunt", "serve", "knowledge", "--host", "0.0.0.0"]
           ports: [{ containerPort: 8002 }]
           readinessProbe:

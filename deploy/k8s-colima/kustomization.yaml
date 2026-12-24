@@ -1,8 +1,9 @@
 # The app on a Mac, in Colima's k3s, with Ollama running on the Mac itself.
 # Apply with: kubectl apply -k deploy/k8s-colima   (or: npm run k8s:up)
 #
-# It is deploy/k8s plus one Service, "ollama", that points out of the cluster to the
-# Mac. The hunter finds Ollama through that Service (LOCAL_MODEL_URL in hunter.yaml),
+# It is deploy/k8s with two changes:
+# 1. The images are the ones built on this Mac (npm run docker:build), not the registry's.
+# 2. One more Service, "ollama", points out of the cluster to the Mac. The hunter finds Ollama through that Service (LOCAL_MODEL_URL in hunter.yaml),
 # so no address of this machine is written into the app or the base files.
 # On Docker Desktop, copy this folder and use host.docker.internal in ollama.yaml.
 # On a GPU cluster, replace ollama.yaml with a Deployment that runs Ollama in a pod.
@@ -12,3 +13,14 @@ namespace: reg-hunt
 resources:
   - ../k8s
   - ollama.yaml
+images:
+  - { name: ghcr.io/esheleyni/reg-hunt-hunter, newName: reg-hunt/hunter, newTag: local }
+  - { name: ghcr.io/esheleyni/reg-hunt-knowledge, newName: reg-hunt/knowledge, newTag: local }
+  - { name: ghcr.io/esheleyni/reg-hunt-dashboard, newName: reg-hunt/dashboard, newTag: local }
+patches:
+  # Local images are never pulled: Colima's k3s already has them.
+  - target: { kind: Deployment }
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
