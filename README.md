@@ -44,7 +44,7 @@ gives a ground-truth answer to score the agent against.
 apps/                 what runs: two pods and the command line
   dashboard/          pod: the React site, served by nginx
   hunter/             pod: the hunt queue and its web API
-  cli/                the reg-hunt command (not a pod)
+  cli/                the reg-hunt command (not a pod): main.py, parser.py, commands/
 libs/                 shared code the apps import
   agents/             the agent loop, the local agent, baselines, git tools, traces
   data/               the kernel history and the bug cases

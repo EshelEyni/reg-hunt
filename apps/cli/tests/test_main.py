@@ -26,6 +26,15 @@ def test_no_command_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert "usage: reg-hunt" in capsys.readouterr().out
 
 
+def test_a_command_without_its_action_prints_its_help(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["eval"]) == 0
+    out = capsys.readouterr().out
+    assert "usage: reg-hunt eval" in out
+    assert "compare" in out
+
+
 def test_cli_stats(fake_kernel: FakeKernel, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["kernel", "stats", "--repo", str(fake_kernel.path)]) == 0
     out = capsys.readouterr().out
