@@ -1,5 +1,6 @@
 """Tests for the endpoints the dashboard needs: scores."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -63,3 +64,15 @@ def test_hunter_score_endpoints(
     client = TestClient(hunter_api.create_app(hunter, runs_dir=tmp_path))
     assert client.get("/evals").json() == []
     assert client.get("/scores").json()[0]["top1"] == 1
+
+
+def test_live_scores_list_the_least_recently_used_method_first() -> None:
+    newer = _hunt(1, "case-1", "claude", 1, 0.10).model_copy(
+        update={"started_at": datetime(2026, 12, 5, tzinfo=UTC)}
+    )
+    older = _hunt(2, "case-1", "keyword", None, 0.0).model_copy(
+        update={"started_at": datetime(2026, 12, 2, tzinfo=UTC)}
+    )
+    scores = live_scores([newer, older])
+    assert [score.method for score in scores] == ["keyword", "claude"]
+    assert scores[1].last_hunt_at == datetime(2026, 12, 5, tzinfo=UTC)

@@ -3,6 +3,7 @@
 import json
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -27,10 +28,11 @@ class EvalRun(BaseModel):
     name: str
     method: str
     splits: dict[str, SplitScore]  # "dev", "test", "all"
+    updated_at: datetime  # When the run last saved a result.
 
 
 def eval_runs(runs_dir: Path) -> list[EvalRun]:
-    """Every saved eval run, with its scores per split."""
+    """Every saved eval run, with its scores per split. Oldest first."""
     runs = []
     for run_dir in sorted(p for p in runs_dir.glob("*") if (p / "predictions.jsonl").exists()):
         results = load_results(run_dir)
@@ -54,8 +56,10 @@ def eval_runs(runs_dir: Path) -> list[EvalRun]:
                 seconds_per_case=stats.seconds / stats.n,
                 cost_per_case=stats.cost_usd / stats.n,
             )
-        runs.append(EvalRun(name=run_dir.name, method=str(meta.get("method", "?")), splits=splits))
-    return runs
+        updated_at = datetime.fromtimestamp((run_dir / "predictions.jsonl").stat().st_mtime, UTC)
+        method = str(meta.get("method", "?"))
+        runs.append(EvalRun(name=run_dir.name, method=method, splits=splits, updated_at=updated_at))
+    return sorted(runs, key=lambda run: run.updated_at)
 
 
 class MethodScore(BaseModel):
@@ -64,10 +68,11 @@ class MethodScore(BaseModel):
     top1: int
     top3: int
     cost_usd: float
+    last_hunt_at: datetime  # When the method's latest finished hunt started.
 
 
 def live_scores(hunts: Iterable[Hunt]) -> list[MethodScore]:
-    """How each method did on the hunts the hunter has run so far."""
+    """How each method did on the hunts the hunter has run so far. Least recently used first."""
     groups: dict[str, list[Hunt]] = defaultdict(list)
     for hunt in hunts:
         if hunt.status is HuntStatus.DONE:
@@ -81,6 +86,7 @@ def live_scores(hunts: Iterable[Hunt]) -> list[MethodScore]:
                 top1=sum(h.rank == 1 for h in done),
                 top3=sum(h.rank is not None and h.rank <= 3 for h in done),
                 cost_usd=round(sum(h.cost_usd for h in done), 4),
+                last_hunt_at=max(h.started_at or h.created_at for h in done),
             )
         )
-    return scores
+    return sorted(scores, key=lambda score: score.last_hunt_at)

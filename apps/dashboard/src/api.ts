@@ -106,6 +106,7 @@ export interface EvalRun {
   name: string;
   method: string;
   splits: Record<string, SplitScore>;
+  updated_at: string;
 }
 
 export interface MethodScore {
@@ -114,6 +115,7 @@ export interface MethodScore {
   top1: number;
   top3: number;
   cost_usd: number;
+  last_hunt_at: string;
 }
 
 /** An error from a service, with the message it sent back. */

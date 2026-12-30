@@ -1,5 +1,5 @@
 import { api, type SplitScore } from "../api";
-import { Empty, ErrorBox, Section, methodLabel, money, percent, splitLabel, useData } from "../lib";
+import { Empty, ErrorBox, Section, methodLabel, money, percent, splitLabel, useData, when } from "../lib";
 
 const SPLIT_NOTES: Record<string, string> = {
   dev: "Practice bugs, fixed before July 2026. Tune the prompt on these. The model may have seen some in training.",
@@ -25,6 +25,7 @@ export function ScoresPage() {
                   <th className="num">Found #1</th>
                   <th className="num">In top 3</th>
                   <th className="num">Total cost</th>
+                  <th>Last hunt</th>
                 </tr>
               </thead>
               <tbody>
@@ -35,6 +36,7 @@ export function ScoresPage() {
                     <td className="num">{score.top1} {score.hunts > 0 && <span className="muted">({percent(score.top1 / score.hunts)})</span>}</td>
                     <td className="num">{score.top3}</td>
                     <td className="num">{money(score.cost_usd)}</td>
+                    <td className="nowrap muted">{when(score.last_hunt_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -58,6 +60,7 @@ export function ScoresPage() {
                 <th className="num">Top-10</th>
                 <th className="num">Time per case</th>
                 <th className="num">Cost per case</th>
+                <th>Date</th>
               </tr>
             </thead>
             <tbody>
@@ -76,6 +79,7 @@ export function ScoresPage() {
                       <td className="num">{percent(score.top10)}</td>
                       <td className="num">{score.seconds_per_case.toFixed(0)}s</td>
                       <td className="num">{money(score.cost_per_case)}</td>
+                      <td className="nowrap muted">{when(run.updated_at)}</td>
                     </tr>
                   )),
               )}
