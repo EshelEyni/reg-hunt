@@ -12,6 +12,37 @@ export function ScoresPage() {
 
   return (
     <div className="page">
+      <Section title="Hunts from this dashboard" aside={<span className="aside">Graded against the commit named in Fixes:</span>}>
+        <ErrorBox message={live.error} />
+        {live.data && live.data.length === 0 && <Empty>No finished hunts yet.</Empty>}
+        {live.data && live.data.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th className="num">Graded hunts</th>
+                  <th className="num">Found #1</th>
+                  <th className="num">In top 3</th>
+                  <th className="num">Total cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.data.map((score) => (
+                  <tr key={score.method}>
+                    <td>{methodLabel(score.method)}</td>
+                    <td className="num">{score.hunts}</td>
+                    <td className="num">{score.top1} {score.hunts > 0 && <span className="muted">({percent(score.top1 / score.hunts)})</span>}</td>
+                    <td className="num">{score.top3}</td>
+                    <td className="num">{money(score.cost_usd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+
       <Section title="Eval runs" aside={<span className="aside">From reg-hunt eval run. Top-1: the culprit is the first suspect.</span>}>
         <ErrorBox message={evals.error} />
         {evals.data && evals.data.length === 0 && <Empty>No eval runs saved yet.</Empty>}
@@ -56,37 +87,6 @@ export function ScoresPage() {
             <li key={split}><strong>{splitLabel(split)}:</strong> {note}</li>
           ))}
         </ul>
-      </Section>
-
-      <Section title="Hunts from this dashboard" aside={<span className="aside">Graded against the commit named in Fixes:</span>}>
-        <ErrorBox message={live.error} />
-        {live.data && live.data.length === 0 && <Empty>No finished hunts yet.</Empty>}
-        {live.data && live.data.length > 0 && (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Method</th>
-                  <th className="num">Graded hunts</th>
-                  <th className="num">Found #1</th>
-                  <th className="num">In top 3</th>
-                  <th className="num">Total cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {live.data.map((score) => (
-                  <tr key={score.method}>
-                    <td>{methodLabel(score.method)}</td>
-                    <td className="num">{score.hunts}</td>
-                    <td className="num">{score.top1} {score.hunts > 0 && <span className="muted">({percent(score.top1 / score.hunts)})</span>}</td>
-                    <td className="num">{score.top3}</td>
-                    <td className="num">{money(score.cost_usd)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </Section>
     </div>
   );
