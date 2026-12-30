@@ -1,9 +1,9 @@
 import { api, type SplitScore } from "../api";
-import { Empty, ErrorBox, Section, methodLabel, money, percent, useData } from "../lib";
+import { Empty, ErrorBox, Section, methodLabel, money, percent, splitLabel, useData } from "../lib";
 
 const SPLIT_NOTES: Record<string, string> = {
-  dev: "Real mlx5 bugs from before mid-2026. The model may have seen some in training.",
-  test: "Real mlx5 bugs after the model's training cutoff. The honest score.",
+  dev: "Practice bugs, fixed before July 2026. Tune the prompt on these. The model may have seen some in training.",
+  test: "Exam bugs, fixed July 2026 or later. Never tune on these. The honest score.",
 };
 
 export function ScoresPage() {
@@ -20,7 +20,7 @@ export function ScoresPage() {
             <thead>
               <tr>
                 <th>Run</th>
-                <th>Split</th>
+                <th>Set</th>
                 <th className="num">Cases</th>
                 <th>Top-1</th>
                 <th className="num">Top-3</th>
@@ -38,7 +38,7 @@ export function ScoresPage() {
                       <td className="nowrap">
                         <span className="mono">{run.name}</span>
                       </td>
-                      <td className="nowrap" title={SPLIT_NOTES[split]}>{split}</td>
+                      <td className="nowrap" title={SPLIT_NOTES[split]}>{splitLabel(split)}</td>
                       <td className="num">{score.n}</td>
                       <td><Top1 score={score} /></td>
                       <td className="num">{percent(score.top3)}</td>
@@ -53,7 +53,7 @@ export function ScoresPage() {
         </div>
         <ul className="legend small muted">
           {Object.entries(SPLIT_NOTES).map(([split, note]) => (
-            <li key={split}><strong>{split}:</strong> {note}</li>
+            <li key={split}><strong>{splitLabel(split)}:</strong> {note}</li>
           ))}
         </ul>
       </Section>

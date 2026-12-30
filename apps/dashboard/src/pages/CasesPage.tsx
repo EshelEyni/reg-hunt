@@ -11,6 +11,7 @@ import {
   methodLabel,
   money,
   short,
+  splitLabel,
   title,
   useData,
   when,
@@ -76,11 +77,11 @@ function CaseList({ hunts, huntsError }: { hunts: Hunt[]; huntsError?: string })
           bug. The fix names it in its <span className="mono">Fixes:</span> line.
         </p>
         <form className="row" onSubmit={search}>
-          <label htmlFor="split" className="field-inline">Split</label>
+          <label htmlFor="split" className="field-inline">Set</label>
           <select id="split" value={split} onChange={(event) => setSplit(event.target.value)}>
             <option value="">All</option>
-            <option value="dev">Dev (older bugs)</option>
-            <option value="test">Test (newest, unseen bugs)</option>
+            <option value="dev">Practice (dev): fixed before July 2026</option>
+            <option value="test">Exam (test): fixed July 2026 or later</option>
           </select>
           <label htmlFor="case-query" className="sr-only">Words in the report</label>
           <input id="case-query" className="grow" placeholder="Words in the report, like eswitch leak"
@@ -97,7 +98,7 @@ function CaseList({ hunts, huntsError }: { hunts: Hunt[]; huntsError?: string })
                   <tr>
                     <th>Case</th>
                     <th>Report</th>
-                    <th>Split</th>
+                    <th>Set</th>
                     <th>Fixed</th>
                     <th>Latest hunt</th>
                   </tr>
@@ -109,7 +110,7 @@ function CaseList({ hunts, huntsError }: { hunts: Hunt[]; huntsError?: string })
                       <tr key={item.id} onClick={() => go(`cases/${item.id}`)}>
                         <td className="mono nowrap">{item.id}</td>
                         <td className="wrap">{item.title}</td>
-                        <td className="nowrap muted">{item.split}</td>
+                        <td className="nowrap muted">{splitLabel(item.split)}</td>
                         <td className="nowrap muted">{when(item.fix_date)}</td>
                         <td className="nowrap">
                           {hunt ? (
@@ -160,7 +161,7 @@ function CaseView({ caseId, hunts, methods, onHunt }: {
       <ErrorBox message={item.error} />
       {c && (
         <>
-          <Section title={`${c.id}: ${title(c.bug_report)}`} aside={<span className="aside">{c.split} split</span>}>
+          <Section title={`${c.id}: ${title(c.bug_report)}`} aside={<span className="aside">{splitLabel(c.split)}</span>}>
             <pre className="report">{c.bug_report}</pre>
             <p className="muted small">
               The agent sees the code as of commit <span className="mono">{short(c.base_sha)}</span>, just

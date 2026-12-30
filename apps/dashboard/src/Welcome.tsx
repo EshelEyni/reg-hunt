@@ -80,10 +80,11 @@ export function Welcome({ open, onClose }: { open: boolean; onClose: () => void 
         </div>
 
         <div className="welcome-box">
-          <strong>Dev and test bugs</strong>
+          <strong>Practice and exam bugs</strong>
           <p>
-            The AI learned from the internet, so it may have seen old bugs before. The test bugs were
-            fixed after July 2026, after it finished learning. They give the honest score.
+            Every bug here is already fixed; the fix is how we know the answer. Practice bugs (dev) were
+            fixed before July 2026: we tune the prompt on them, and the AI may have seen them while it
+            learned. Exam bugs (test) were fixed later and are never used for tuning. They give the honest score.
           </p>
         </div>
 

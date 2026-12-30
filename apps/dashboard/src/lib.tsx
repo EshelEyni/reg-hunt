@@ -101,6 +101,11 @@ export const METHOD_INFO: Record<string, { label: string; cost: string; paid: bo
   "claude-rag": { label: "Claude + past bugs", cost: "about $0.15", paid: true },
 };
 
+export const SPLIT_LABELS: Record<string, string> = {
+  dev: "Practice (dev)",
+  test: "Exam (test)",
+};
+export const splitLabel = (split: string) => SPLIT_LABELS[split] ?? split;
 export const methodLabel = (method: string) => METHOD_INFO[method]?.label ?? method;
 
 // -- Small pieces ----------------------------------------------------------------------
