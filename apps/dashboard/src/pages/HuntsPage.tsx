@@ -146,6 +146,9 @@ function TraceView({ trace }: { trace: Trace }) {
         <h4>First message</h4>
         <pre>{trace.first_message}</pre>
       </details>
+      <div className="turns-tools">
+        <button className="link" onClick={(event) => toggleAll(event.currentTarget)}>Open all</button>
+      </div>
       <ol className="turns">
         {trace.turns.map((turn) => <TurnView key={turn.number} turn={turn} />)}
       </ol>
@@ -156,32 +159,84 @@ function TraceView({ trace }: { trace: Trace }) {
 
 function TurnView({ turn }: { turn: Turn }) {
   const submitted = turn.tool_calls.length === 0 && turn.stop_reason === "tool_use";
+  const failed = turn.tool_calls.some((call) => call.is_error);
+  const action = submitted
+    ? "submit_answer"
+    : turn.tool_calls.map((call) => `${call.name}(${firstArg(call.input)})`).join(", ") || turn.stop_reason;
+  const summary = firstSentence(turn.thinking || turn.text);
   return (
-    <li className="turn">
-      <div className="turn-head">
-        <span className="turn-number">Turn {turn.number}</span>
-        <span className="muted small">
-          {seconds(turn.seconds)} &middot; {money(turn.cost_usd)} &middot; in {turn.input_tokens + turn.cache_read_tokens + turn.cache_write_tokens}, out {turn.output_tokens} tokens
-          {turn.cache_read_tokens > 0 && ` (${turn.cache_read_tokens} from cache)`}
-        </span>
-      </div>
-      {turn.thinking.trim() && <p className="thinking">{turn.thinking.trim()}</p>}
-      {turn.text.trim() && <p className="turn-text">{turn.text.trim()}</p>}
-      {turn.tool_calls.map((call) => (
-        <details key={call.id} className={`tool ${call.is_error ? "tool-error" : ""}`}>
-          <summary>
-            <span className="tool-name">{call.name}</span>
-            <span className="tool-args">{formatArgs(call.input)}</span>
-            {call.is_error && <span className="tag tag-bug">error</span>}
-            <span className="muted small">{call.output.split("\n").length} lines</span>
-          </summary>
-          <pre>{call.output}</pre>
-        </details>
-      ))}
-      {submitted && <p className="muted small">Submitted the answer.</p>}
-      {turn.notes.map((note) => <p key={note} className="note">Sent back: {note}</p>)}
+    <li>
+      <details className="turn">
+        <summary className="turn-head">
+          <span className="turn-preview">
+            <span className="turn-line">
+              <span className="turn-number">Turn {turn.number}</span>
+              <span className="turn-action">{action}</span>
+              {failed && <span className="tag tag-bug">error</span>}
+              {turn.notes.length > 0 && <span className="tag">nudged</span>}
+            </span>
+            {summary && <span className="turn-summary">{summary}</span>}
+          </span>
+          <span className="muted small turn-time">{seconds(turn.seconds)}</span>
+          <span className="chevron" aria-hidden="true" />
+        </summary>
+        <div className="turn-body">
+          <p className="muted small">
+            {money(turn.cost_usd)} &middot; in {turn.input_tokens + turn.cache_read_tokens + turn.cache_write_tokens}, out {turn.output_tokens} tokens
+            {turn.cache_read_tokens > 0 && ` (${turn.cache_read_tokens} from cache)`} &middot; stop: {turn.stop_reason}
+          </p>
+          {turn.thinking.trim() && (
+            <>
+              <h4>Thinking</h4>
+              <p className="thinking">{turn.thinking.trim()}</p>
+            </>
+          )}
+          {turn.text.trim() && (
+            <>
+              <h4>Text</h4>
+              <p className="turn-text">{turn.text.trim()}</p>
+            </>
+          )}
+          {turn.tool_calls.map((call) => (
+            <div key={call.id} className={`tool ${call.is_error ? "tool-error" : ""}`}>
+              <div className="tool-head">
+                <span className="tool-name">{call.name}</span>
+                <span className="tool-args">{formatArgs(call.input)}</span>
+                {call.is_error && <span className="tag tag-bug">error</span>}
+                <span className="muted small">
+                  {call.output.split("\n").length} lines &middot; {seconds(call.seconds)}
+                </span>
+              </div>
+              <pre>{call.output || "(empty)"}</pre>
+            </div>
+          ))}
+          {submitted && <p className="muted small">Submitted the answer.</p>}
+          {turn.notes.map((note) => <p key={note} className="note">Sent back: {note}</p>)}
+        </div>
+      </details>
     </li>
   );
+}
+
+function toggleAll(button: HTMLButtonElement) {
+  const turns = button.closest("section")?.querySelectorAll<HTMLDetailsElement>("details.turn") ?? [];
+  const open = button.textContent === "Open all";
+  turns.forEach((turn) => { turn.open = open; });
+  button.textContent = open ? "Close all" : "Open all";
+}
+
+function firstArg(input: Record<string, unknown>): string {
+  const value = Object.values(input)[0];
+  if (value === undefined) return "";
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
+}
+
+function firstSentence(text: string): string {
+  const flat = text.trim().replace(/\s+/g, " ");
+  const end = flat.search(/[.!?:](\s|$)/);
+  const sentence = end > 0 ? flat.slice(0, end + 1) : flat;
+  return sentence.length > 140 ? `${sentence.slice(0, 137)}...` : sentence;
 }
 
 function formatArgs(input: Record<string, unknown>): string {
