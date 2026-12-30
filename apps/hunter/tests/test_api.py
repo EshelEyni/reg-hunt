@@ -66,7 +66,7 @@ def test_hunter_score_endpoints(
     assert client.get("/scores").json()[0]["top1"] == 1
 
 
-def test_live_scores_list_the_least_recently_used_method_first() -> None:
+def test_live_scores_list_the_most_recently_used_method_first() -> None:
     newer = _hunt(1, "case-1", "claude", 1, 0.10).model_copy(
         update={"started_at": datetime(2026, 12, 5, tzinfo=UTC)}
     )
@@ -74,5 +74,5 @@ def test_live_scores_list_the_least_recently_used_method_first() -> None:
         update={"started_at": datetime(2026, 12, 2, tzinfo=UTC)}
     )
     scores = live_scores([newer, older])
-    assert [score.method for score in scores] == ["keyword", "claude"]
-    assert scores[1].last_hunt_at == datetime(2026, 12, 5, tzinfo=UTC)
+    assert [score.method for score in scores] == ["claude", "keyword"]
+    assert scores[0].last_hunt_at == datetime(2026, 12, 5, tzinfo=UTC)

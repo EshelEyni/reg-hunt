@@ -32,7 +32,7 @@ class EvalRun(BaseModel):
 
 
 def eval_runs(runs_dir: Path) -> list[EvalRun]:
-    """Every saved eval run, with its scores per split. Oldest first."""
+    """Every saved eval run, with its scores per split. Newest first."""
     runs = []
     for run_dir in sorted(p for p in runs_dir.glob("*") if (p / "predictions.jsonl").exists()):
         results = load_results(run_dir)
@@ -59,7 +59,7 @@ def eval_runs(runs_dir: Path) -> list[EvalRun]:
         updated_at = datetime.fromtimestamp((run_dir / "predictions.jsonl").stat().st_mtime, UTC)
         method = str(meta.get("method", "?"))
         runs.append(EvalRun(name=run_dir.name, method=method, splits=splits, updated_at=updated_at))
-    return sorted(runs, key=lambda run: run.updated_at)
+    return sorted(runs, key=lambda run: run.updated_at, reverse=True)
 
 
 class MethodScore(BaseModel):
@@ -72,7 +72,7 @@ class MethodScore(BaseModel):
 
 
 def live_scores(hunts: Iterable[Hunt]) -> list[MethodScore]:
-    """How each method did on the hunts the hunter has run so far. Least recently used first."""
+    """How each method did on the hunts the hunter has run so far. Most recently used first."""
     groups: dict[str, list[Hunt]] = defaultdict(list)
     for hunt in hunts:
         if hunt.status is HuntStatus.DONE:
@@ -89,4 +89,4 @@ def live_scores(hunts: Iterable[Hunt]) -> list[MethodScore]:
                 last_hunt_at=max(h.started_at or h.created_at for h in done),
             )
         )
-    return sorted(scores, key=lambda score: score.last_hunt_at)
+    return sorted(scores, key=lambda score: score.last_hunt_at, reverse=True)
